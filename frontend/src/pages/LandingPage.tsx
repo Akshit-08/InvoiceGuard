@@ -12,7 +12,7 @@
  * - No layout shift; lazy-mount heavy stage SVGs
  */
 
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, useInView } from 'framer-motion'
 import { useGSAP } from '@gsap/react'
@@ -23,200 +23,90 @@ gsap.registerPlugin(ScrollTrigger)
 import {
   Upload, ChevronRight,
   Calculator, Fingerprint, Copy, Building2, CreditCard, Eye, CheckCircle2,
-  AlertTriangle, AlertCircle, Zap,
+  AlertTriangle, AlertCircle, Play, Pause,
   FileText, Layers, ScanLine, FileSearch, ShieldCheck, Cpu,
 } from 'lucide-react'
 import { useReducedMotion, useCountUp } from '@/hooks/useMotion'
 import { Logo } from '@/components/brand/Logo'
 
 // ─────────────────────────────────────────────────────────────────
-// HERO ANIMATION — unchanged from design-v2
+// HERO VIDEO DEMONSTRATION
 // ─────────────────────────────────────────────────────────────────
-function InvoiceMockScan() {
-  const reduced = useReducedMotion()
+function LandingHeroVideo() {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [isPlaying, setIsPlaying] = useState(true)
 
-  const renderBox = (label: string, severity: 'critical'|'high'|'medium'|'low', delay: number, side: 'left'|'right') => {
-    const colors = {
-      critical: { border: 'var(--risk-critical-text)', bg: 'var(--risk-critical-bg)', text: 'var(--risk-critical-text)' },
-      high:     { border: 'var(--risk-high-text)',     bg: 'var(--risk-high-bg)',      text: 'var(--risk-high-text)' },
-      medium:   { border: 'var(--risk-medium-text)',   bg: 'var(--risk-medium-bg)',    text: 'var(--risk-medium-text)' },
-      low:      { border: 'var(--risk-low-text)',      bg: 'var(--risk-low-bg)',       text: 'var(--risk-low-text)' },
-    }[severity]
-    return (
-      <motion.div
-        className="absolute -inset-1.5 pointer-events-none z-10"
-        style={{
-          border: `1.5px solid ${colors.border}`,
-          background: colors.bg,
-          borderRadius: 4,
-        }}
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={reduced ? { opacity: 1, scale: 1 } : undefined}
-        variants={reduced ? undefined : {
-          hidden: { opacity: 0, scale: 0.9 },
-          visible: { opacity: 1, scale: 1 },
-        }}
-        whileInView={{ opacity: 1, scale: 1 }}
-        viewport={{ once: true }}
-        transition={{ delay, duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-        aria-hidden="true"
-      >
-        <span
-          className={`absolute px-2 py-1 rounded font-bold whitespace-nowrap ${
-            side === 'left'
-              ? 'right-full mr-3 top-1/2 -translate-y-1/2'
-              : 'left-full ml-3 top-1/2 -translate-y-1/2'
-          }`}
-          style={{ background: colors.bg, border: `1px solid ${colors.border}`, color: colors.text, fontSize: 10 }}
-        >
-          {label}
-        </span>
-      </motion.div>
-    )
+  const togglePlay = () => {
+    if (!videoRef.current) return
+    if (videoRef.current.paused) {
+      videoRef.current.play()
+      setIsPlaying(true)
+    } else {
+      videoRef.current.pause()
+      setIsPlaying(false)
+    }
   }
-
-
 
   return (
     <div
-      className="relative mx-auto w-full"
-      style={{ maxWidth: 580, perspective: 1200 }}
-      role="img"
-      aria-label="Animated invoice document being scanned for anomalies"
+      className="relative w-full group"
+      role="region"
+      aria-label="Demonstration video showing invoice risk analysis"
     >
       <motion.div
-        className="relative rounded-2xl"
-        style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)', boxShadow: 'var(--shadow-xl)' }}
-        initial={{ opacity: 0, rotateY: -8, y: 20 }}
-        animate={{ opacity: 1, rotateY: 0, y: 0 }}
+        className="relative rounded-2xl overflow-hidden border cursor-pointer select-none"
+        style={{
+          aspectRatio: '1810 / 1008',
+          background: 'var(--bg-base)',
+          borderColor: 'var(--border-default)',
+          boxShadow: 'var(--shadow-xl)',
+        }}
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+        onClick={togglePlay}
       >
-        {/* Invoice content skeleton */}
-        <div className="p-8 text-sm" style={{ fontFamily: 'var(--font-mono)', minHeight: 460 }}>
-          {/* Header */}
-          <div className="flex justify-between items-start mb-8">
-            <div>
-              <div className="mb-1">
-                <span className="relative inline-block font-bold text-base" style={{ color: 'var(--text-primary)' }}>
-                  Apex Cloud Technologies Pvt Ltd
-                  {renderBox('VENDOR OUTLIER', 'medium', 2.4, 'left')}
-                </span>
-              </div>
-              <div style={{ color: 'var(--text-tertiary)' }}>GSTIN: 27AABCA1234F1Z9</div>
-              <div style={{ color: 'var(--text-tertiary)' }}>Unit 402, Trade Tower, Mumbai</div>
-            </div>
-            <div className="text-right">
-              <div className="text-2xl font-bold mb-1" style={{ color: 'var(--text-primary)' }}>INVOICE</div>
-              <div style={{ color: 'var(--text-secondary)' }}>No: INV-2026-0042</div>
-              <div style={{ color: 'var(--text-secondary)' }}>Date: 15 Mar 2026</div>
-            </div>
-          </div>
+        <video
+          ref={videoRef}
+          src="/landing-video.mp4"
+          poster="/landing-video-poster.jpg"
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          className="absolute max-w-none pointer-events-none"
+          style={{
+            width: '106.08%',
+            height: 'auto',
+            left: '-5.80%',
+            top: '-7.14%',
+          }}
+          aria-label="InvoiceGuard invoice anomaly detection demonstration"
+        />
 
-          {/* Line items table */}
-          <div className="border rounded-xl overflow-hidden mb-6" style={{ borderColor: 'var(--border-hairline)' }}>
-            <div className="flex px-4 py-3 text-sm font-semibold border-b" style={{ background: 'var(--bg-subtle)', borderColor: 'var(--border-hairline)', color: 'var(--text-secondary)' }}>
-              <span className="flex-1">Description</span>
-              <span className="w-16 text-right">Qty</span>
-              <span className="w-28 text-right">Rate</span>
-              <span className="w-28 text-right">Total</span>
-            </div>
-            <div className="flex px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-hairline)' }}>
-              <span className="flex-1" style={{ color: 'var(--text-primary)' }}>Cloud Migration Consulting</span>
-              <span className="w-16 text-right tabular-nums" style={{ color: 'var(--text-secondary)' }}>2</span>
-              <span className="w-28 text-right tabular-nums" style={{ color: 'var(--text-secondary)' }}>₹15,000</span>
-              <span className="w-28 text-right tabular-nums font-semibold" style={{ color: 'var(--risk-high-text)' }}>
-                <span className="relative inline-block">
-                  ₹40,000
-                  {renderBox('LINE TOTAL MISMATCH', 'high', 1.2, 'right')}
-                </span>
-              </span>
-            </div>
-            <div className="flex px-4 py-3.5">
-              <span className="flex-1" style={{ color: 'var(--text-primary)' }}>Kubernetes Infrastructure</span>
-              <span className="w-16 text-right tabular-nums" style={{ color: 'var(--text-secondary)' }}>1</span>
-              <span className="w-28 text-right tabular-nums" style={{ color: 'var(--text-secondary)' }}>₹65,000</span>
-              <span className="w-28 text-right tabular-nums font-semibold" style={{ color: 'var(--text-primary)' }}>₹65,000</span>
-            </div>
-          </div>
-
-          {/* Totals */}
-          <div className="ml-auto w-72 space-y-2">
-            <div className="flex justify-between text-sm" style={{ color: 'var(--text-secondary)' }}>
-              <span>Subtotal</span><span className="tabular-nums">₹1,05,000</span>
-            </div>
-            <div className="flex justify-between text-sm" style={{ color: 'var(--text-secondary)' }}>
-              <span>IGST @ 18%</span><span className="tabular-nums">₹18,900</span>
-            </div>
-            <div className="flex justify-between text-base font-bold pt-2 border-t" style={{ borderColor: 'var(--border-default)', color: 'var(--risk-critical-text)' }}>
-              <span>Grand Total</span>
-              <span className="relative inline-block tabular-nums">
-                ₹1,53,900
-                {renderBox('GRAND TOTAL MISMATCH', 'critical', 1.6, 'right')}
-              </span>
-            </div>
-          </div>
-
-          {/* Bank */}
-          <div className="mt-8 pt-6 border-t" style={{ borderColor: 'var(--border-hairline)', color: 'var(--text-tertiary)' }}>
-            <div className="relative inline-block">
-              Bank: HDFC Bank | A/c: XXXXXX8891 | IFSC: HDFC0001234
-              {renderBox('BANK ACCOUNT CHANGED', 'high', 2.0, 'left')}
-            </div>
-          </div>
-        </div>
-
-        {/* Scan beam */}
-        {!reduced && (
-          <div className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none" aria-hidden="true">
-            <motion.div
-              className="absolute inset-x-0 h-0.5"
-              style={{
-                background: 'linear-gradient(90deg, transparent 0%, var(--accent) 50%, transparent 100%)',
-                boxShadow: '0 0 12px var(--accent)',
-                top: 0,
-              }}
-              animate={{ top: ['0%', '100%', '0%'] }}
-              transition={{ duration: 2.5, ease: 'easeInOut', repeat: Infinity, repeatDelay: 0.5 }}
-            />
-          </div>
-        )}
-
-
-
-        {/* Risk score overlay */}
-        <motion.div
-          className="absolute -top-4 -right-6 flex items-center gap-2 px-3 py-1.5 rounded-lg shadow-md z-10"
-          style={{ background: 'var(--risk-critical-bg)', border: '1px solid var(--risk-critical-border)' }}
-          initial={{ opacity: 0, scale: 0.8, y: -10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ delay: 2.8, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+        {/* Play/pause toggle indicator on hover */}
+        <div
+          className="absolute bottom-3 right-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-10"
+          style={{
+            background: 'rgba(0, 0, 0, 0.65)',
+            color: '#ffffff',
+            border: '1px solid rgba(255, 255, 255, 0.15)',
+          }}
         >
-          <Zap size={14} style={{ color: 'var(--risk-critical-text)' }} />
-          <span className="text-base font-bold tabular-nums" style={{ color: 'var(--risk-critical-text)', fontFamily: 'var(--font-mono)' }}>
-            88.5
-          </span>
-          <span className="text-xs font-bold" style={{ color: 'var(--risk-critical-text)' }}>CRITICAL RISK</span>
-        </motion.div>
+          {isPlaying ? (
+            <>
+              <Pause size={12} aria-hidden="true" />
+              <span>Pause</span>
+            </>
+          ) : (
+            <>
+              <Play size={12} aria-hidden="true" />
+              <span>Play</span>
+            </>
+          )}
+        </div>
       </motion.div>
-
-      {/* Floating signal cards */}
-      {!reduced && (
-        <>
-          <motion.div
-            className="absolute -right-24 top-[32%] surface-elevated px-4 py-3 flex items-center gap-3"
-            style={{ borderRadius: 12, minWidth: 180, zIndex: 10 }}
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 2.2, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <Calculator size={16} style={{ color: 'var(--risk-critical-text)' }} />
-            <div>
-              <p className="text-sm font-semibold" style={{ color: 'var(--risk-critical-text)' }}>Arithmetic Error</p>
-              <p className="text-xs tabular-nums" style={{ color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)' }}>+₹30,000</p>
-            </div>
-          </motion.div>
-        </>
-      )}
     </div>
   )
 }
@@ -693,17 +583,38 @@ function HowItWorksSection({ reduced }: { reduced: boolean }) {
       }
     })
 
+    // ── 1. Color theme inversion synced with scroll (0.0 -> 0.4) ──
+    tl.to('.landing-page-root', { backgroundColor: '#222222', duration: 0.4 }, 0)
+      .to('.site-navbar', { backgroundColor: '#222222', borderColor: 'rgba(255, 255, 255, 0.1)', duration: 0.4 }, 0)
+      .to('.site-nav-link', { color: '#F3EFE9', duration: 0.4 }, 0)
+      .to('.logo-wordmark', { color: '#F3EFE9', duration: 0.4 }, 0)
+      .to('.site-nav-cta', { backgroundColor: '#F3EFE9', color: '#222222', duration: 0.4 }, 0)
+      .to('.how-it-works-section', { backgroundColor: '#222222', borderColor: 'rgba(255, 255, 255, 0.1)', duration: 0.4 }, 0)
+      .to('.how-it-works-right', { backgroundColor: '#222222', duration: 0.4 }, 0)
+      .to('.how-it-works-left', { borderColor: 'rgba(255, 255, 255, 0.1)', duration: 0.4 }, 0)
+      .to('.how-it-works-title', { color: '#ffffff', duration: 0.4 }, 0)
+      .to('.how-it-works-desc', { color: 'rgba(243, 239, 233, 0.7)', duration: 0.4 }, 0)
+      .to('.how-it-works-tag', { color: '#F3EFE9', duration: 0.4 }, 0)
+      .to('.how-it-works-track', { backgroundColor: 'rgba(255, 255, 255, 0.15)', duration: 0.4 }, 0)
+      .to('.how-it-works-step-title', { color: '#ffffff', duration: 0.4 }, 0)
+      .to('.how-it-works-step-desc', { color: 'rgba(243, 239, 233, 0.7)', duration: 0.4 }, 0)
+      .to('.how-it-works-icon', { color: '#F3EFE9', duration: 0.4 }, 0)
+      .to('.gsap-progress-line', { backgroundColor: '#F3EFE9', duration: 0.4 }, 0)
+      .to('.gsap-step-dot-0', { backgroundColor: '#F3EFE9', borderColor: '#F3EFE9', color: '#222222', duration: 0.4 }, 0)
+
+    // Progress line growing through the whole duration
     tl.to('.gsap-progress-line', { height: '100%', ease: 'none', duration: 4 }, 0)
 
+    // Step dots in dark theme
     HOW_IT_WORKS.forEach((_, i) => {
       const stepStart = i
       
       tl.to(`.gsap-step-${i}`, { opacity: 1, duration: 0.5 }, stepStart)
-        .to(`.gsap-step-dot-${i}`, { scale: 1.18, borderColor: 'var(--accent)', backgroundColor: 'var(--accent)', color: 'white', duration: 0.5 }, stepStart)
+        .to(`.gsap-step-dot-${i}`, { scale: 1.18, borderColor: '#F3EFE9', backgroundColor: '#F3EFE9', color: '#222222', duration: 0.5 }, stepStart)
       
       if (i < HOW_IT_WORKS.length - 1) {
         tl.to(`.gsap-step-${i}`, { opacity: 0.38, duration: 0.5 }, stepStart + 0.8)
-          .to(`.gsap-step-dot-${i}`, { scale: 1, backgroundColor: 'var(--bg-base)', color: 'var(--text-tertiary)', duration: 0.5 }, stepStart + 0.8)
+          .to(`.gsap-step-dot-${i}`, { scale: 1, backgroundColor: '#222222', borderColor: 'rgba(255, 255, 255, 0.25)', color: 'rgba(243, 239, 233, 0.5)', duration: 0.5 }, stepStart + 0.8)
       }
 
       tl.to(`.gsap-stage-${i}`, { opacity: 1, y: 0, duration: 0.5 }, stepStart)
@@ -735,22 +646,41 @@ function HowItWorksSection({ reduced }: { reduced: boolean }) {
     tl.fromTo('.gsap-s3-arc', { strokeDashoffset: arcLen }, { strokeDashoffset: arcLen - filled, duration: 0.6 }, 3)
     tl.fromTo('.gsap-s3-card', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4, stagger: 0.1 }, 3.3)
 
-  }, { scope: sectionRef })
+    // ── 2. Color theme reversion back to original on exit (3.6 -> 4.0) ──
+    tl.to('.landing-page-root', { backgroundColor: '#F3EFE9', duration: 0.4 }, 3.6)
+      .to('.site-navbar', { backgroundColor: '#F3EFE9', borderColor: '#e7e4db', duration: 0.4 }, 3.6)
+      .to('.site-nav-link', { color: 'var(--text-secondary)', duration: 0.4 }, 3.6)
+      .to('.logo-wordmark', { color: 'var(--text-primary)', duration: 0.4 }, 3.6)
+      .to('.site-nav-cta', { backgroundColor: '#222222', color: '#ffffff', duration: 0.4 }, 3.6)
+      .to('.how-it-works-section', { backgroundColor: '#F3EFE9', borderColor: '#e7e4db', duration: 0.4 }, 3.6)
+      .to('.how-it-works-right', { backgroundColor: '#F3EFE9', duration: 0.4 }, 3.6)
+      .to('.how-it-works-left', { borderColor: '#e7e4db', duration: 0.4 }, 3.6)
+      .to('.how-it-works-title', { color: 'var(--text-primary)', duration: 0.4 }, 3.6)
+      .to('.how-it-works-desc', { color: 'var(--text-secondary)', duration: 0.4 }, 3.6)
+      .to('.how-it-works-tag', { color: 'var(--accent)', duration: 0.4 }, 3.6)
+      .to('.how-it-works-track', { backgroundColor: '#e7e4db', duration: 0.4 }, 3.6)
+      .to('.how-it-works-step-title', { color: 'var(--text-primary)', duration: 0.4 }, 3.6)
+      .to('.how-it-works-step-desc', { color: 'var(--text-secondary)', duration: 0.4 }, 3.6)
+      .to('.how-it-works-icon', { color: 'var(--accent)', duration: 0.4 }, 3.6)
+      .to('.gsap-progress-line', { backgroundColor: 'var(--accent)', duration: 0.4 }, 3.6)
+      .to(`.gsap-step-dot-${HOW_IT_WORKS.length - 1}`, { scale: 1, backgroundColor: 'var(--bg-base)', borderColor: 'var(--border-default)', color: 'var(--text-tertiary)', duration: 0.4 }, 3.6)
+
+  })
 
   return (
-    <section className="border-t" style={{ borderColor: 'var(--border-hairline)' }} id="how-it-works">
+    <section className="how-it-works-section border-t" style={{ background: 'var(--bg-base)', borderColor: 'var(--border-hairline)' }} id="how-it-works">
       <div ref={sectionRef} className="relative hidden lg:block" style={{ height: '100vh', overflow: 'hidden' }}>
         <div className="h-full grid" style={{ gridTemplateColumns: '1fr 1fr', maxWidth: 1280, margin: '0 auto' }}>
           
-          <div className="flex flex-col justify-center px-10 xl:px-20 py-16" style={{ borderRight: '1px solid var(--border-hairline)' }}>
+          <div className="how-it-works-left flex flex-col justify-center px-10 xl:px-20 py-16" style={{ borderRight: '1px solid var(--border-hairline)' }}>
             <div className="mb-10">
-              <p className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: 'var(--accent)', letterSpacing: '0.1em' }}>How it works</p>
-              <h2 className="text-3xl font-bold mb-2" style={{ letterSpacing: '-0.02em' }}>From upload to explained risk</h2>
-              <p style={{ color: 'var(--text-secondary)', fontSize: 15 }}>Under 10 seconds. Evidence on the document.</p>
+              <p className="how-it-works-tag text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: 'var(--accent)', letterSpacing: '0.1em' }}>How it works</p>
+              <h2 className="how-it-works-title text-3xl font-bold mb-2" style={{ letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>From upload to explained risk</h2>
+              <p className="how-it-works-desc" style={{ color: 'var(--text-secondary)', fontSize: 15 }}>Under 10 seconds. Evidence on the document.</p>
             </div>
             
             <div className="relative pl-10">
-              <div className="absolute left-3" style={{ top: 14, bottom: 14, width: 1, background: 'var(--border-hairline)' }} />
+              <div className="how-it-works-track absolute left-3" style={{ top: 14, bottom: 14, width: 1, background: 'var(--border-hairline)' }} />
               <div className="gsap-progress-line absolute left-3" style={{ top: 14, width: 1, height: 0, background: 'var(--accent)', transformOrigin: 'top' }} />
               
               <div className="space-y-9">
@@ -763,10 +693,10 @@ function HowItWorksSection({ reduced }: { reduced: boolean }) {
                       </div>
                       <div className={`gsap-step-${i}`} style={{ opacity: i === 0 ? 1 : 0.38 }}>
                         <div className="flex items-center gap-2 mb-1.5">
-                          <StepIcon size={15} style={{ color: 'var(--accent)' }} />
-                          <h3 className="font-semibold" style={{ fontSize: 16, color: 'var(--text-primary)' }}>{step.title}</h3>
+                          <StepIcon size={15} className="how-it-works-icon" style={{ color: 'var(--accent)' }} />
+                          <h3 className="how-it-works-step-title font-semibold" style={{ fontSize: 16, color: 'var(--text-primary)' }}>{step.title}</h3>
                         </div>
-                        <p style={{ fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.55, maxWidth: 340 }}>{step.desc}</p>
+                        <p className="how-it-works-step-desc" style={{ fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.55, maxWidth: 340 }}>{step.desc}</p>
                       </div>
                     </div>
                   )
@@ -775,118 +705,119 @@ function HowItWorksSection({ reduced }: { reduced: boolean }) {
             </div>
           </div>
 
-          <div className="relative flex items-center justify-center px-10 xl:px-20 py-16" style={{ background: 'var(--bg-surface)' }}>
-            
-            <div className="gsap-stage-0 absolute" style={{ opacity: 1, y: 0, width: 300, height: 280 }}>
-              <div className="gsap-s0-dropzone absolute inset-0 rounded-2xl flex flex-col items-center justify-center gap-2" style={{ border: '2px dashed var(--border-strong)', background: 'var(--bg-elevated)' }}>
-                <div className="gsap-s0-prompt flex flex-col items-center gap-2">
-                  <Upload size={32} style={{ color: 'var(--text-tertiary)' }} />
-                  <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Drop invoice here</span>
+          <div className="how-it-works-right relative flex items-center justify-center px-10 xl:px-20 py-16" style={{ background: 'var(--bg-base)' }}>
+            <div className="flex items-center justify-center" style={{ position: 'relative', width: 300, height: 300, transform: 'scale(1.35)' }}>
+              <div className="gsap-stage-0 absolute" style={{ opacity: 0, y: 0, width: 300, height: 280 }}>
+                <div className="gsap-s0-dropzone absolute inset-0 rounded-2xl flex flex-col items-center justify-center gap-2" style={{ border: '2px dashed var(--border-strong)', background: 'var(--bg-elevated)' }}>
+                  <div className="gsap-s0-prompt flex flex-col items-center gap-2">
+                    <Upload size={32} style={{ color: 'var(--text-tertiary)' }} />
+                    <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Drop invoice here</span>
+                  </div>
+                  <div className="gsap-s0-thumb absolute inset-4 rounded-xl overflow-hidden" style={{ background: 'var(--bg-overlay)', border: '1px solid var(--border-default)' }}>
+                    {[14, 28, 50, 62, 74, 90, 102, 118, 130].map((top, j) => (
+                      <div key={j} className="absolute" style={{ top, left: 12, right: j % 3 === 0 ? 60 : j % 3 === 1 ? 30 : 12, height: j === 3 ? 14 : 6, borderRadius: 3, background: j === 3 ? 'var(--border-hairline)' : j % 4 === 0 ? 'var(--border-strong)' : 'var(--border-hairline)', opacity: j === 3 ? 0.8 : 0.6 }} />
+                    ))}
+                  </div>
+                  <div className="gsap-s0-badge absolute bottom-3 left-1/2 flex items-center gap-1.5 px-2.5 py-1 rounded-full" style={{ transform: 'translateX(-50%)', background: 'var(--risk-low-bg)', border: '1px solid var(--risk-low-border)' }}>
+                    <CheckCircle2 size={11} style={{ color: 'var(--risk-low-text)' }} />
+                    <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--risk-low-text)' }}>Ready to analyse</span>
+                  </div>
                 </div>
-                <div className="gsap-s0-thumb absolute inset-4 rounded-xl overflow-hidden" style={{ background: 'var(--bg-overlay)', border: '1px solid var(--border-default)' }}>
-                  {[14, 28, 50, 62, 74, 90, 102, 118, 130].map((top, j) => (
-                    <div key={j} className="absolute" style={{ top, left: 12, right: j % 3 === 0 ? 60 : j % 3 === 1 ? 30 : 12, height: j === 3 ? 14 : 6, borderRadius: 3, background: j === 3 ? 'var(--border-hairline)' : j % 4 === 0 ? 'var(--border-strong)' : 'var(--border-hairline)', opacity: j === 3 ? 0.8 : 0.6 }} />
+                <div className="gsap-s0-chip absolute flex items-center gap-2 px-3 py-2 rounded-xl z-10" style={{ top: -28, left: '50%', transform: 'translateX(-50%)', background: 'var(--bg-overlay)', border: '1px solid var(--border-strong)', boxShadow: 'var(--shadow-md)', whiteSpace: 'nowrap' }}>
+                  <FileText size={14} style={{ color: 'var(--accent)' }} />
+                  <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>invoice.pdf</span>
+                </div>
+              </div>
+
+              <div className="gsap-stage-1 absolute" style={{ opacity: 0, y: 20, width: 300, height: 300 }}>
+                <div className="gsap-s1-doc absolute inset-0 rounded-xl overflow-hidden" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)' }}>
+                  {[10, 22, 50, 70, 82, 118, 132, 160, 178, 196, 214, 240, 260].map((top, j) => (
+                    <div key={j} className="absolute" style={{ top, left: 12, right: j % 3 === 2 ? 80 : j % 3 === 1 ? 40 : 12, height: j === 3 ? 16 : 6, borderRadius: 3, background: j === 0 ? 'var(--border-strong)' : 'var(--border-hairline)', opacity: j === 0 ? 0.9 : 0.5 }} />
+                  ))}
+                  <div className="gsap-s1-beam absolute inset-x-0 h-0.5 pointer-events-none" style={{ background: 'linear-gradient(90deg, transparent 0%, var(--accent) 50%, transparent 100%)', boxShadow: '0 0 8px var(--accent)' }} />
+                  {[
+                    { label: 'Invoice No', value: 'INV-2026-0042', conf: 98, top: '18%' },
+                    { label: 'Amount', value: '₹1,53,900', conf: 96, top: '56%' },
+                    { label: 'GSTIN', value: '27AABCA…F1Z9', conf: 94, top: '72%' },
+                    { label: 'Date', value: '15 Mar 2026', conf: 99, top: '34%' }
+                  ].map(f => (
+                    <div key={f.label} className="gsap-s1-box absolute" style={{ top: f.top, left: 8, right: 8, height: 16, border: '1.5px solid var(--accent-border)', background: 'var(--accent-muted)', borderRadius: 3 }} />
                   ))}
                 </div>
-                <div className="gsap-s0-badge absolute bottom-3 left-1/2 flex items-center gap-1.5 px-2.5 py-1 rounded-full" style={{ transform: 'translateX(-50%)', background: 'var(--risk-low-bg)', border: '1px solid var(--risk-low-border)' }}>
-                  <CheckCircle2 size={11} style={{ color: 'var(--risk-low-text)' }} />
-                  <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--risk-low-text)' }}>Ready to analyse</span>
+                <div className="absolute -right-2 top-0 bottom-0 flex flex-col justify-around pointer-events-none">
+                  {[
+                    { label: 'Invoice No', value: 'INV-2026-0042', conf: 98, top: '18%' },
+                    { label: 'Amount', value: '₹1,53,900', conf: 96, top: '56%' },
+                    { label: 'GSTIN', value: '27AABCA…F1Z9', conf: 94, top: '72%' },
+                    { label: 'Date', value: '15 Mar 2026', conf: 99, top: '34%' }
+                  ].map(f => (
+                    <div key={f.label} className="gsap-s1-chip flex items-center gap-1.5 px-2 py-1.5 rounded-lg" style={{ background: 'var(--bg-overlay)', border: '1px solid var(--border-strong)', boxShadow: 'var(--shadow-sm)', minWidth: 130 }}>
+                      <div className="flex-1 min-w-0">
+                        <p style={{ fontSize: 8, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{f.label}</p>
+                        <p style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{f.value}</p>
+                      </div>
+                      <span style={{ fontSize: 9, fontWeight: 700, color: 'var(--risk-low-text)', background: 'var(--risk-low-bg)', padding: '1px 4px', borderRadius: 4 }}>{f.conf}%</span>
+                    </div>
+                  ))}
                 </div>
               </div>
-              <div className="gsap-s0-chip absolute flex items-center gap-2 px-3 py-2 rounded-xl z-10" style={{ top: -28, left: '50%', transform: 'translateX(-50%)', background: 'var(--bg-overlay)', border: '1px solid var(--border-strong)', boxShadow: 'var(--shadow-md)', whiteSpace: 'nowrap' }}>
-                <FileText size={14} style={{ color: 'var(--accent)' }} />
-                <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>invoice.pdf</span>
-              </div>
-            </div>
 
-            <div className="gsap-stage-1 absolute" style={{ opacity: 0, y: 20, width: 300, height: 300 }}>
-              <div className="gsap-s1-doc absolute inset-0 rounded-xl overflow-hidden" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)' }}>
-                {[10, 22, 50, 70, 82, 118, 132, 160, 178, 196, 214, 240, 260].map((top, j) => (
-                  <div key={j} className="absolute" style={{ top, left: 12, right: j % 3 === 2 ? 80 : j % 3 === 1 ? 40 : 12, height: j === 3 ? 16 : 6, borderRadius: 3, background: j === 0 ? 'var(--border-strong)' : 'var(--border-hairline)', opacity: j === 0 ? 0.9 : 0.5 }} />
-                ))}
-                <div className="gsap-s1-beam absolute inset-x-0 h-0.5 pointer-events-none" style={{ background: 'linear-gradient(90deg, transparent 0%, var(--accent) 50%, transparent 100%)', boxShadow: '0 0 8px var(--accent)' }} />
-                {[
-                  { label: 'Invoice No', value: 'INV-2026-0042', conf: 98, top: '18%' },
-                  { label: 'Amount', value: '₹1,53,900', conf: 96, top: '56%' },
-                  { label: 'GSTIN', value: '27AABCA…F1Z9', conf: 94, top: '72%' },
-                  { label: 'Date', value: '15 Mar 2026', conf: 99, top: '34%' }
-                ].map(f => (
-                  <div key={f.label} className="gsap-s1-box absolute" style={{ top: f.top, left: 8, right: 8, height: 16, border: '1.5px solid var(--accent-border)', background: 'var(--accent-muted)', borderRadius: 3 }} />
-                ))}
+              <div className="gsap-stage-2 absolute mx-auto" style={{ opacity: 0, y: 20, width: 300 }}>
+                <div className="grid grid-cols-4 gap-1.5 mb-3">
+                  {[
+                    { icon: Calculator, name: 'Financial', score: 72, color: 'var(--risk-high-text)' },
+                    { icon: Fingerprint, name: 'Tax', score: 0, color: 'var(--risk-low-text)' },
+                    { icon: Copy, name: 'Duplicate', score: 15, color: 'var(--risk-low-text)' },
+                    { icon: Building2, name: 'Vendor', score: 45, color: 'var(--risk-medium-text)' },
+                    { icon: CreditCard, name: 'Bank', score: 85, color: 'var(--risk-critical-text)' },
+                    { icon: CheckCircle2, name: 'Identifiers', score: 8, color: 'var(--risk-low-text)' },
+                    { icon: Eye, name: 'Visual', score: 30, color: 'var(--risk-medium-text)' }
+                  ].map(eng => {
+                    const EngIcon = eng.icon
+                    return (
+                      <div key={eng.name} className="gsap-s2-eng flex flex-col items-center gap-1 py-2 px-1 rounded-lg" style={{ background: 'var(--bg-overlay)', border: '1px solid var(--border-hairline)' }}>
+                        <EngIcon size={13} style={{ color: eng.color }} />
+                        <span style={{ fontSize: 8, color: 'var(--text-tertiary)', textAlign: 'center', lineHeight: 1.2 }}>{eng.name}</span>
+                        <span className="tabular-nums" style={{ fontSize: 13, fontWeight: 700, color: eng.color, fontFamily: 'var(--font-mono)' }}>{eng.score}</span>
+                        <div className="w-full rounded-full overflow-hidden" style={{ height: 3, background: 'var(--bg-subtle)' }}>
+                          <div className="gsap-s2-bar h-full rounded-full" data-w={eng.score} style={{ background: eng.color }} />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                <div className="gsap-s2-arrow flex items-center gap-2 justify-center mb-2">
+                  <div style={{ flex: 1, height: 1, background: 'var(--border-default)' }} />
+                  <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>Noisy-OR + XGBoost</span>
+                  <div style={{ flex: 1, height: 1, background: 'var(--border-default)' }} />
+                </div>
+                <div className="gsap-s2-fusion flex items-center gap-2.5 rounded-xl px-4 py-3" style={{ background: 'var(--accent-muted)', border: '1px solid var(--accent-border)' }}>
+                  <Cpu size={15} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>Risk Fusion</span>
+                  <span style={{ marginLeft: 'auto', fontSize: 18, fontWeight: 800, color: 'var(--risk-critical-text)', fontFamily: 'var(--font-mono)' }}>88.5</span>
+                </div>
               </div>
-              <div className="absolute -right-2 top-0 bottom-0 flex flex-col justify-around pointer-events-none">
+
+              <div className="gsap-stage-3 absolute mx-auto flex flex-col items-center gap-3" style={{ opacity: 0, y: 20, width: 300 }}>
+                <div>
+                  <svg viewBox="0 0 120 76" width="180" height="114">
+                    <path d="M 8 64 A 52 52 0 0 1 112 64" fill="none" stroke="var(--bg-subtle)" strokeWidth="10" strokeLinecap="round" />
+                    <path className="gsap-s3-arc" d="M 8 64 A 52 52 0 0 1 112 64" fill="none" stroke="var(--risk-critical)" strokeWidth="10" strokeLinecap="round" strokeDasharray={Math.PI * 52} />
+                    <text x="60" y="50" textAnchor="middle" style={{ fontSize: 22, fontWeight: 700, fill: 'var(--risk-critical-text)', fontFamily: 'monospace' }}>88</text>
+                    <text x="60" y="64" textAnchor="middle" style={{ fontSize: 8, fill: 'var(--text-tertiary)', letterSpacing: '0.08em' }}>CRITICAL RISK</text>
+                  </svg>
+                </div>
                 {[
-                  { label: 'Invoice No', value: 'INV-2026-0042', conf: 98, top: '18%' },
-                  { label: 'Amount', value: '₹1,53,900', conf: 96, top: '56%' },
-                  { label: 'GSTIN', value: '27AABCA…F1Z9', conf: 94, top: '72%' },
-                  { label: 'Date', value: '15 Mar 2026', conf: 99, top: '34%' }
-                ].map(f => (
-                  <div key={f.label} className="gsap-s1-chip flex items-center gap-1.5 px-2 py-1.5 rounded-lg" style={{ background: 'var(--bg-overlay)', border: '1px solid var(--border-strong)', boxShadow: 'var(--shadow-sm)', minWidth: 130 }}>
-                    <div className="flex-1 min-w-0">
-                      <p style={{ fontSize: 8, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{f.label}</p>
-                      <p style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{f.value}</p>
-                    </div>
-                    <span style={{ fontSize: 9, fontWeight: 700, color: 'var(--risk-low-text)', background: 'var(--risk-low-bg)', padding: '1px 4px', borderRadius: 4 }}>{f.conf}%</span>
+                  { label: 'Grand Total Mismatch', severity: 'critical' as const, diff: '+₹30,000' },
+                  { label: 'Bank Account Changed', severity: 'high' as const, diff: 'New payee' }
+                ].map((f) => (
+                  <div key={f.label} className="gsap-s3-card w-full flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ background: f.severity === 'critical' ? 'var(--risk-critical-bg)' : 'var(--risk-high-bg)', border: `1px solid ${f.severity === 'critical' ? 'var(--risk-critical-border)' : 'var(--risk-high-border)'}` }}>
+                    <AlertCircle size={14} style={{ color: f.severity === 'critical' ? 'var(--risk-critical-text)' : 'var(--risk-high-text)' }} />
+                    <span style={{ fontSize: 12, fontWeight: 500, color: f.severity === 'critical' ? 'var(--risk-critical-text)' : 'var(--risk-high-text)', flex: 1 }}>{f.label}</span>
+                    <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: f.severity === 'critical' ? 'var(--risk-critical-text)' : 'var(--risk-high-text)', opacity: 0.8 }}>{f.diff}</span>
                   </div>
                 ))}
               </div>
-            </div>
-
-            <div className="gsap-stage-2 absolute mx-auto" style={{ opacity: 0, y: 20, width: 300 }}>
-              <div className="grid grid-cols-4 gap-1.5 mb-3">
-                {[
-                  { icon: Calculator, name: 'Financial', score: 72, color: 'var(--risk-high-text)' },
-                  { icon: Fingerprint, name: 'Tax', score: 0, color: 'var(--risk-low-text)' },
-                  { icon: Copy, name: 'Duplicate', score: 15, color: 'var(--risk-low-text)' },
-                  { icon: Building2, name: 'Vendor', score: 45, color: 'var(--risk-medium-text)' },
-                  { icon: CreditCard, name: 'Bank', score: 85, color: 'var(--risk-critical-text)' },
-                  { icon: CheckCircle2, name: 'Identifiers', score: 8, color: 'var(--risk-low-text)' },
-                  { icon: Eye, name: 'Visual', score: 30, color: 'var(--risk-medium-text)' }
-                ].map(eng => {
-                  const EngIcon = eng.icon
-                  return (
-                    <div key={eng.name} className="gsap-s2-eng flex flex-col items-center gap-1 py-2 px-1 rounded-lg" style={{ background: 'var(--bg-overlay)', border: '1px solid var(--border-hairline)' }}>
-                      <EngIcon size={13} style={{ color: eng.color }} />
-                      <span style={{ fontSize: 8, color: 'var(--text-tertiary)', textAlign: 'center', lineHeight: 1.2 }}>{eng.name}</span>
-                      <span className="tabular-nums" style={{ fontSize: 13, fontWeight: 700, color: eng.color, fontFamily: 'var(--font-mono)' }}>{eng.score}</span>
-                      <div className="w-full rounded-full overflow-hidden" style={{ height: 3, background: 'var(--bg-subtle)' }}>
-                        <div className="gsap-s2-bar h-full rounded-full" data-w={eng.score} style={{ background: eng.color }} />
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-              <div className="gsap-s2-arrow flex items-center gap-2 justify-center mb-2">
-                <div style={{ flex: 1, height: 1, background: 'var(--border-default)' }} />
-                <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>Noisy-OR + XGBoost</span>
-                <div style={{ flex: 1, height: 1, background: 'var(--border-default)' }} />
-              </div>
-              <div className="gsap-s2-fusion flex items-center gap-2.5 rounded-xl px-4 py-3" style={{ background: 'var(--accent-muted)', border: '1px solid var(--accent-border)' }}>
-                <Cpu size={15} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>Risk Fusion</span>
-                <span style={{ marginLeft: 'auto', fontSize: 18, fontWeight: 800, color: 'var(--risk-critical-text)', fontFamily: 'var(--font-mono)' }}>88.5</span>
-              </div>
-            </div>
-
-            <div className="gsap-stage-3 absolute mx-auto flex flex-col items-center gap-3" style={{ opacity: 0, y: 20, width: 300 }}>
-              <div>
-                <svg viewBox="0 0 120 76" width="180" height="114">
-                  <path d="M 8 64 A 52 52 0 0 1 112 64" fill="none" stroke="var(--bg-subtle)" strokeWidth="10" strokeLinecap="round" />
-                  <path className="gsap-s3-arc" d="M 8 64 A 52 52 0 0 1 112 64" fill="none" stroke="var(--risk-critical)" strokeWidth="10" strokeLinecap="round" strokeDasharray={Math.PI * 52} />
-                  <text x="60" y="50" textAnchor="middle" style={{ fontSize: 22, fontWeight: 700, fill: 'var(--risk-critical-text)', fontFamily: 'monospace' }}>88</text>
-                  <text x="60" y="64" textAnchor="middle" style={{ fontSize: 8, fill: 'var(--text-tertiary)', letterSpacing: '0.08em' }}>CRITICAL RISK</text>
-                </svg>
-              </div>
-              {[
-                { label: 'Grand Total Mismatch', severity: 'critical' as const, diff: '+₹30,000' },
-                { label: 'Bank Account Changed', severity: 'high' as const, diff: 'New payee' }
-              ].map((f) => (
-                <div key={f.label} className="gsap-s3-card w-full flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ background: f.severity === 'critical' ? 'var(--risk-critical-bg)' : 'var(--risk-high-bg)', border: `1px solid ${f.severity === 'critical' ? 'var(--risk-critical-border)' : 'var(--risk-high-border)'}` }}>
-                  <AlertCircle size={14} style={{ color: f.severity === 'critical' ? 'var(--risk-critical-text)' : 'var(--risk-high-text)' }} />
-                  <span style={{ fontSize: 12, fontWeight: 500, color: f.severity === 'critical' ? 'var(--risk-critical-text)' : 'var(--risk-high-text)', flex: 1 }}>{f.label}</span>
-                  <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: f.severity === 'critical' ? 'var(--risk-critical-text)' : 'var(--risk-high-text)', opacity: 0.8 }}>{f.diff}</span>
-                </div>
-              ))}
             </div>
           </div>
         </div>
@@ -1199,12 +1130,12 @@ export default function LandingPage() {
   const reduced = useReducedMotion()
 
   return (
-    <div style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}>
+    <div className="landing-page-root" style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}>
 
       {/* ── Navbar ─────────────────────────────────────────── */}
       <nav
-        className="sticky top-0 z-30 flex items-center justify-between px-6 lg:px-10"
-        style={{ height: 64, background: 'var(--bg-base)' }}
+        className="site-navbar sticky top-0 z-30 flex items-center justify-between px-6 lg:px-10 border-b"
+        style={{ height: 64, background: 'var(--bg-base)', borderColor: 'var(--border-hairline)' }}
         role="navigation"
         aria-label="Site navigation"
       >
@@ -1216,20 +1147,24 @@ export default function LandingPage() {
           {/* Scroll anchors */}
           <a
             href="#how-it-works"
-            className="btn-ghost text-sm hidden sm:inline-flex"
+            className="site-nav-link text-sm hidden sm:inline-flex font-medium transition-opacity hover:opacity-75"
+            style={{ color: 'var(--text-secondary)' }}
             onClick={(e) => { e.preventDefault(); document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth' }) }}
           >
             How it works
           </a>
           <a
             href="#engines"
-            className="btn-ghost text-sm hidden md:inline-flex"
+            className="site-nav-link text-sm hidden md:inline-flex font-medium transition-opacity hover:opacity-75"
+            style={{ color: 'var(--text-secondary)' }}
             onClick={(e) => { e.preventDefault(); document.getElementById('engines')?.scrollIntoView({ behavior: 'smooth' }) }}
           >
             Engines
           </a>
-          <Link to="/dashboard" className="btn-ghost text-sm hidden sm:inline-flex">Dashboard</Link>
-          <Link to="/analyze" className="btn-primary rounded-full text-sm font-medium py-2 px-6 ml-2" style={{ background: '#222222', color: 'white', border: 'none' }}>
+          <Link to="/dashboard" className="site-nav-link text-sm hidden sm:inline-flex font-medium transition-opacity hover:opacity-75" style={{ color: 'var(--text-secondary)' }}>
+            Dashboard
+          </Link>
+          <Link to="/analyze" className="site-nav-cta rounded-full text-sm font-medium py-2 px-6 ml-2 transition-transform hover:scale-105 active:scale-95 shadow-sm" style={{ background: '#222222', color: 'white', border: 'none' }}>
             Try a sample
           </Link>
         </div>
@@ -1248,7 +1183,7 @@ export default function LandingPage() {
           }} />
         </div>
 
-        <div className="relative max-w-7xl mx-auto grid lg:grid-cols-2 gap-16 items-center">
+        <div className="relative max-w-7xl mx-auto grid lg:grid-cols-[2fr_3fr] gap-10 items-center">
           {/* Left — copy */}
           <motion.div
             initial={{ opacity: 0, y: 24 }}
@@ -1267,7 +1202,7 @@ export default function LandingPage() {
             </motion.div>
 
             <h1
-              className="text-5xl lg:text-6xl font-bold leading-tight mb-6"
+              className="text-4xl lg:text-5xl font-bold leading-tight mb-5"
               style={{ letterSpacing: '-0.03em' }}
             >
               Invoice risk,
@@ -1275,25 +1210,25 @@ export default function LandingPage() {
               <span style={{ color: 'var(--accent)' }}>explained.</span>
             </h1>
 
-            <p className="text-lg mb-8 max-w-lg leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-base mb-7 max-w-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               Upload any PDF or scanned invoice. Seven detection engines analyse financial arithmetic,
               tax identity, duplicates, vendor behaviour, and visual forensics — fused into a 0–100 risk
               score with evidence highlighted on the document itself.
             </p>
 
-            <div className="flex flex-wrap gap-4 mt-4">
-              <Link to="/analyze" className="flex items-center gap-2 rounded-full px-8 py-3.5 font-medium text-white transition-transform hover:scale-105 active:scale-95 shadow-sm" style={{ background: 'var(--bg-surface)', fontSize: '1.1rem' }}>
-                <Upload size={20} aria-hidden="true" strokeWidth={2.5} />
+            <div className="flex flex-wrap gap-3 mt-3">
+              <Link to="/analyze" className="flex items-center gap-2 rounded-full px-6 py-3 font-medium text-white transition-transform hover:scale-105 active:scale-95 shadow-sm" style={{ background: 'var(--bg-surface)', fontSize: '1rem' }}>
+                <Upload size={18} aria-hidden="true" strokeWidth={2.5} />
                 Upload an invoice
               </Link>
-              <Link to="/dashboard" className="flex items-center gap-2 rounded-full px-8 py-3.5 font-medium transition-transform hover:scale-105 active:scale-95 shadow-sm" style={{ background: 'var(--bg-surface)', color: 'white', fontSize: '1.1rem' }}>
+              <Link to="/dashboard" className="flex items-center gap-2 rounded-full px-6 py-3 font-medium transition-transform hover:scale-105 active:scale-95 shadow-sm" style={{ background: 'var(--bg-surface)', color: 'white', fontSize: '1rem' }}>
                 Try a sample
               </Link>
             </div>
 
             {/* Trust signals */}
             <div
-              className="flex flex-wrap gap-4 mt-10 pt-8 border-t"
+              className="flex flex-wrap gap-3 mt-8 pt-6 border-t"
               style={{ borderColor: 'var(--border-hairline)' }}
             >
               {[
@@ -1309,14 +1244,14 @@ export default function LandingPage() {
             </div>
           </motion.div>
 
-          {/* Right — animated invoice mock (unchanged) */}
+          {/* Right — animated invoice hero video */}
           <motion.div
             initial={{ opacity: 0, x: 24 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.8, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="flex justify-center"
           >
-            <InvoiceMockScan />
+            <LandingHeroVideo />
           </motion.div>
         </div>
       </section>

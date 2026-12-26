@@ -5,10 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.5] - 2026-11-16
+
+### Changed
+- **Landing Page — Scroll-Synced Theme Inversion for "How It Works" Section**:
+  - Eliminated the initial black rectangle on the right side of the "How it works" section: the right column now mounts with the page background `#F3EFE9` (`var(--bg-base)`), matching the rest of the canvas while the hero section and "Explainable evidence" badge remain visible.
+  - Implemented GSAP ScrollTrigger synchronized color theme inversion (`0.0 -> 0.4` scrub progress): as the user scrolls past "Explainable evidence" and pins the "How it works" section, the whole site transitions into a deep `#222222` dark canvas.
+  - Inverted the sticky taskbar/navbar, navigation links, Logo wordmark, and "Try a sample" CTA button (`#222222` <-> `#F3EFE9`).
+  - Adapted the "How it works" left-side text, headings, track, progress fill, step icons, and active step dots to high-contrast dark theme tokens while keeping stage card contents intact.
+  - Implemented synchronized theme reversion (`3.6 -> 4.0` scrub progress): as the 4th step ends and "Seven detection engines" (Image 4) is encountered, the entire site smoothly reverts to its original light theme `#F3EFE9`.
+
+## [0.5.4] - 2026-11-16
+
+### Changed
+- **Landing Page Hero — Full Video Display**:
+  - Fixed video cropping: removed the aggressive viewport crop that cut off the right-side feature-extraction panel; video now displays with only minimal black-bar trimming (`width: 106.08%`, `left: -5.80%`, `top: -7.14%`), preserving all anomaly badges and the full invoice card.
+  - Container aspect ratio updated to `1810 / 1008` (actual content area after removing black pillarbox/letterbox bars).
+  - Removed `maxWidth: 580` constraint on the video wrapper — video now fills the right column naturally.
+  - Switched hero grid from equal `lg:grid-cols-2 gap-16` to asymmetric `lg:grid-cols-[2fr_3fr] gap-10`, giving the video 60% of the row and left content 40%.
+  - Scaled down left-column typography: headline `text-4xl lg:text-5xl` (was `text-5xl lg:text-6xl`), paragraph `text-base max-w-sm` (was `text-lg max-w-lg`), buttons `px-6 py-3` (was `px-8 py-3.5`), trust badges row `mt-8 pt-6 gap-3`.
+  - Theme, design tokens, and animation system unchanged.
+
+## [0.5.3] - 2026-11-16
+
+### Changed
+- **Landing Page Hero Enhancement**:
+  - Replaced static/mock invoice animation (`InvoiceMockScan`) in the hero section with the full product demo video (`landing-video.mp4`).
+  - Added precision CSS viewport cropping to frame the invoice document and all anomaly detection badges.
+  - Preserved the design system theme with elevated card treatment (`rounded-2xl`, `border-default`, `shadow-xl`, `bg-base` background).
+  - Maintained two-column hero layout integrity.
+  - Added seamless looping auto-playback with hover play/pause control.
+
 ## [0.5.2] - 2026-10-09
 
 ### Changed
 - **UI Refinements**:
+  - `AppShell`: Refactored the sidebar to a "floating" style with rounded corners on all four sides.
+  - `AppShell`: Fixed the hide/unhide collapse button so it renders cleanly outside the sidebar's bounds without getting clipped.
   - `LandingPage`: Upgraded CTA buttons with rounded-full pill shapes, hover animations, and solid background colors.
   - `LandingPage`: Added solid backgrounds and borders to trust micro-signals.
   - `LandingPage`: Increased Logo size in the Navbar and updated background to base color.

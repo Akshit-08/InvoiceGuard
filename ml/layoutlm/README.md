@@ -68,7 +68,7 @@ Configure the model repository in your backend environment (`.env` or production
 LAYOUTLM_MODEL_ID="kronos070/LayoutLMv3"
 
 # Hugging Face Access Token (required for private repos or gated models)
-HF_TOKEN="hf_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+HF_TOKEN="<your-huggingface-token>"
 
 # Optional: Local fallback weights directory
 LAYOUTLM_LOCAL_DIR="ml/artifacts/layoutlmv3"
