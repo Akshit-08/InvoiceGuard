@@ -145,16 +145,18 @@ export function Logo({ variant = 'full', size = 28, animated = false, className,
     <span className={cn('inline-flex items-center gap-2.5', className)}>
       <MarkSvg size={size} />
       <span
+        className="logo-wordmark"
         style={{
           fontSize: wordmarkSize,
           lineHeight: 1,
           letterSpacing: '-0.025em',
           userSelect: 'none',
           whiteSpace: 'nowrap',
+          color: wordmarkColor,
         }}
       >
-        <span style={{ fontWeight: 400, color: wordmarkColor }}>Invoice</span>
-        <span style={{ fontWeight: 600, color: wordmarkColor }}>Guard</span>
+        <span style={{ fontWeight: 400 }}>Invoice</span>
+        <span style={{ fontWeight: 600 }}>Guard</span>
       </span>
     </span>
   )

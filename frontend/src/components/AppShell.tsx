@@ -179,131 +179,140 @@ export function AppShell({ children }: AppShellProps) {
       {/* ── Sidebar ───────────────────────────────────────────── */}
       <motion.aside
         initial={false}
-        animate={{ width: collapsed ? 64 : 240 }}
+        animate={{ width: collapsed ? 80 : 260 }}
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-        className="relative flex flex-col shrink-0 overflow-hidden"
+        className="relative shrink-0 ml-2 my-2 mr-2"
         style={{
-          background: 'var(--sidebar-bg)',
-          color: 'var(--sidebar-text)',
-          minHeight: '100vh',
           position: 'sticky',
-          top: 0,
-          height: '100vh',
+          top: 8,
+          height: 'calc(100vh - 16px)',
         }}
         aria-label="Main navigation"
       >
-        {/* ── Logo row ── */}
-        <div
-          className="flex items-center gap-2.5 px-4 border-b shrink-0"
-          style={{ borderColor: 'var(--border-hairline)', height: 56 }}
+        {/* Inner wrapper for background, rounded corners, and overflow hiding */}
+        <div 
+          className="absolute inset-0 flex flex-col overflow-hidden border" 
+          style={{ 
+            background: 'var(--sidebar-bg)', 
+            borderColor: 'var(--border-hairline)',
+            color: 'var(--sidebar-text)', 
+            borderRadius: 24, 
+            boxShadow: 'var(--shadow-md)' 
+          }}
         >
-          <Link to="/" className="flex items-center gap-2.5 focus-visible:outline-none min-w-0">
-            <Logo
-              variant={collapsed ? 'mark' : 'full'}
-              size={24}
-              animated
-              wordmarkColor="var(--sidebar-text)"
-            />
-          </Link>
+          {/* ── Logo row ── */}
+          <div
+            className="flex items-center gap-2.5 px-5 border-b shrink-0"
+            style={{ borderColor: 'var(--border-hairline)', height: 64 }}
+          >
+            <Link to="/" className="flex items-center gap-2.5 focus-visible:outline-none min-w-0">
+              <Logo
+                variant={collapsed ? 'mark' : 'full'}
+                size={26}
+                animated
+                wordmarkColor="var(--sidebar-text)"
+              />
+            </Link>
+          </div>
+
+          {/* ── Nav items ── */}
+          <nav
+            className="flex-1 py-4 overflow-y-auto"
+            style={{ padding: collapsed ? '16px 12px' : '16px 16px' }}
+            role="navigation"
+            aria-label="App navigation"
+          >
+            <div className="space-y-1">
+              {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  title={collapsed ? label : undefined}
+                  aria-label={label}
+                >
+                  {({ isActive }) => (
+                    <motion.div
+                      className={cn(
+                        'relative flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium cursor-pointer overflow-hidden',
+                        isActive && 'nav-item-active',
+                      )}
+                      style={{
+                        color: isActive ? 'var(--sidebar-text)' : 'var(--text-tertiary)',
+                        background: isActive ? 'var(--sidebar-hover)' : 'transparent',
+                        transition: 'background 150ms, color 150ms',
+                      }}
+                      whileHover={isActive ? {} : { x: 2 }}
+                      transition={{ duration: 0.1 }}
+                    >
+                      {/* Active indicator bar */}
+                      {isActive && (
+                        <motion.span
+                          layoutId="sidebar-active-bar"
+                          className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r"
+                          style={{ background: 'var(--sidebar-text)' }}
+                          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        />
+                      )}
+
+                      <Icon size={18} className="shrink-0" aria-hidden="true" />
+
+                      <AnimatePresence>
+                        {!collapsed && (
+                          <motion.span
+                            initial={{ opacity: 0, x: -4 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: -4 }}
+                            transition={{ duration: 0.15 }}
+                            className="overflow-hidden whitespace-nowrap"
+                          >
+                            {label}
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                    </motion.div>
+                  )}
+                </NavLink>
+              ))}
+            </div>
+          </nav>
+
+          {/* ── Bottom disclaimer ── */}
+          <AnimatePresence>
+            {!collapsed && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="px-5 py-5 border-t"
+                style={{ borderColor: 'var(--border-hairline)' }}
+              >
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-tertiary)' }}>
+                  Flags anomalies for review.
+                  <br />Does not determine fraud.
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
-        {/* ── Nav items ── */}
-        <nav
-          className="flex-1 py-3 overflow-y-auto"
-          style={{ padding: collapsed ? '12px 8px' : '12px 8px' }}
-          role="navigation"
-          aria-label="App navigation"
-        >
-          <div className="space-y-0.5">
-            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                title={collapsed ? label : undefined}
-                aria-label={label}
-              >
-                {({ isActive }) => (
-                  <motion.div
-                    className={cn(
-                      'relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium cursor-pointer overflow-hidden',
-                      isActive && 'nav-item-active',
-                    )}
-                    style={{
-                      color: isActive ? 'var(--sidebar-text)' : 'var(--sidebar-text-muted)',
-                      background: isActive ? 'var(--sidebar-hover)' : 'transparent',
-                      transition: 'background 150ms, color 150ms',
-                    }}
-                    whileHover={isActive ? {} : { x: 2 }}
-                    transition={{ duration: 0.1 }}
-                  >
-                    {/* Active indicator bar */}
-                    {isActive && (
-                      <motion.span
-                        layoutId="sidebar-active-bar"
-                        className="absolute left-0 top-1 bottom-1 w-[3px] rounded-r"
-                        style={{ background: 'var(--sidebar-text)' }}
-                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                      />
-                    )}
-
-                    <Icon size={17} className="shrink-0" aria-hidden="true" />
-
-                    <AnimatePresence>
-                      {!collapsed && (
-                        <motion.span
-                          initial={{ opacity: 0, x: -4 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: -4 }}
-                          transition={{ duration: 0.15 }}
-                          className="overflow-hidden whitespace-nowrap"
-                        >
-                          {label}
-                        </motion.span>
-                      )}
-                    </AnimatePresence>
-                  </motion.div>
-                )}
-              </NavLink>
-            ))}
-          </div>
-        </nav>
-
-        {/* ── Collapse toggle ── */}
+        {/* ── Collapse toggle (Placed OUTSIDE overflow-hidden) ── */}
         <button
           onClick={() => setCollapsed(c => !c)}
-          className="absolute top-1/2 -right-3 z-10 w-6 h-6 rounded-full flex items-center justify-center border transition-colors duration-150"
+          className="absolute top-1/2 -right-3 z-10 w-7 h-7 rounded-full flex items-center justify-center border transition-all duration-150 cursor-pointer hover:scale-105"
           style={{
             background: 'var(--bg-overlay)',
             borderColor: 'var(--border-strong)',
-            color: 'var(--text-tertiary)',
+            color: 'var(--text-primary)',
             transform: 'translateY(-50%)',
-            boxShadow: 'var(--shadow-sm)',
+            boxShadow: 'var(--shadow-md)',
           }}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           {collapsed
-            ? <ChevronRight size={11} aria-hidden="true" />
-            : <ChevronLeft  size={11} aria-hidden="true" />
+            ? <ChevronRight size={14} strokeWidth={2.5} aria-hidden="true" />
+            : <ChevronLeft  size={14} strokeWidth={2.5} aria-hidden="true" />
           }
         </button>
-
-        {/* ── Bottom disclaimer ── */}
-        <AnimatePresence>
-          {!collapsed && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="px-3 py-3 border-t"
-              style={{ borderColor: 'var(--border-hairline)' }}
-            >
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-tertiary)' }}>
-                Flags anomalies for review.
-                <br />Does not determine fraud.
-              </p>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </motion.aside>
 
       {/* ── Main area ─────────────────────────────────────────── */}

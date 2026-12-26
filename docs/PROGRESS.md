@@ -467,10 +467,33 @@ Initial evaluation showed end-to-end ROC-AUC of 0.54, PR-AUC of 0.66, precision 
 - **Chart Readability**: Darkened background tracks on RiskGauge and ConfidenceMeter; added a subtle nav-colored web grid to the Anomaly Radar.
 - **Code Health**: Fixed lingering TypeScript unused imports and component props.
 
-### Landing Page UI Refinements (v0.5.2)
+### UI Refinements (v0.5.2)
+- **AppShell Sidebar**: Redesigned the main navigation sidebar to a "floating" style with margin and rounded corners on all four sides.
+- **Sidebar Toggle**: Corrected the hide/unhide button clipping issue by placing it outside the `overflow-hidden` inner wrapper.
 - **Buttons**: Upgraded CTA buttons on the landing page to use rounded-full pill shapes, bold typography, hover scale animations, and solid base surface colors.
 - **Trust Signals**: Added background fills and borders to trust micro-signals on the landing page for better contrast.
 - **Accent Tokens**: Changed the `--accent` token set in `globals.css` from violet to charcoal (`#222222`) to better match the professional tone.
 - **Navbar**: Increased Logo size and switched background to `var(--bg-base)`.
+
+### Hero Video Integration (v0.5.3 - 2026-11-16)
+- **Hero Video Replacement**: Replaced the static CSS animation `InvoiceMockScan` with the real product demo video `landing-video.mp4` on the landing page hero section.
+- **Precise CSS Viewport Framing**: Clipped letterbox/pillarbox borders and auxiliary UI panels via container `aspectRatio: '1080 / 875'` and video scale `177.78%`, `left: -18.52%`, `top: -14.86%`, cleanly centering the invoice document, table, and all 5 anomaly callouts.
+- **Layout & Theme Protection**: Confined the video to `maxWidth: 580` inside the right column of `grid lg:grid-cols-2 gap-16`, preserving all left-hand hero text, headlines, and trust badges without layout shift or crowding.
+- **Theme Uniformity**: Applied design system elevation tokens (`var(--bg-base)`, `var(--border-default)`, `rounded-2xl`, `var(--shadow-xl)`) for seamless blending with the light canvas.
+- **Controls**: Seamless muted autoPlay loop with hover play/pause toggle.
+
+### Full Video Display Fix (v0.5.4 - 2026-11-16)
+- **Root Cause Fixed**: Previous crop removed the right-side feature-extraction panel; user needed full video content visible.
+- **Minimal Black-Bar Trimming Only**: Container `aspectRatio: '1810 / 1008'` (actual content region), video `width: 106.08%`, `left: -5.80%`, `top: -7.14%` — only the small pillarbox/letterbox bars are stripped, all invoice content and anomaly badges remain visible.
+- **Asymmetric Hero Grid**: Changed from `lg:grid-cols-2 gap-16` to `lg:grid-cols-[2fr_3fr] gap-10` — video gets 60% of row width, left content 40%.
+- **Left Column Proportionally Scaled**: Headline `text-4xl lg:text-5xl`, paragraph `text-base max-w-sm`, buttons `px-6 py-3`, trust badges row `mt-8 pt-6 gap-3` — fits cleanly without crowding.
+- **Build Verified**: `tsc -b && vite build` exits 0, zero TypeScript errors, all 12 unit tests passing.
+
+### Scroll-Synced Theme Inversion for "How It Works" (v0.5.5 - 2026-11-16)
+- **Eliminated Pre-Pin Black Box**: Changed the initial right-column background of "How it works" to `#F3EFE9` (`var(--bg-base)`), ensuring zero black flash or split while the hero section and "Explainable evidence" badge are in view.
+- **GSAP Scroll-Synced Theme Inversion (0.0 -> 0.4 progress)**: As the user scrolls past "Explainable evidence" and pins into "How it works", the whole site smoothly transitions into the `#222222` dark canvas (`site-navbar`, `logo-wordmark`, `site-nav-link`, `site-nav-cta`, section background, right column, step titles, track, and active step dots).
+- **Stage Contents Preserved**: The interactive cards inside stages 0–3 (dropzone, scanned document, 7-engine cards, risk gauge) retain their internal styling and colors.
+- **GSAP Scroll-Synced Theme Reversion (3.6 -> 4.0 progress)**: As the 4th step completes and "Seven detection engines" (Image 4) is approached, the site smoothly transitions back to the original `#F3EFE9` light theme with dark taskbar/buttons.
+- **Bi-directional Smooth Scrub**: Reverses seamlessly when scrolling backwards. Tested and verified with 0 build errors.
 
 
