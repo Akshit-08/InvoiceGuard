@@ -1,0 +1,32 @@
+[
+  {
+    "id": "concurrent_approvals",
+    "org": "birch",
+    "case": "full",
+    "events": [
+      {"type": "parallel_approval", "invoice": "INV-49", "quantity": 10},
+      {"type": "parallel_approval", "invoice": "INV-50", "quantity": 10}
+    ],
+    "expected": {"successful_decisions": 1, "allocated_quantity": 10, "other_outcomes": ["RECHECK_REQUIRED", "CONFLICT"]}
+  },
+  {
+    "id": "receipt_reversal",
+    "org": "birch",
+    "case": "full",
+    "events": [
+      {"type": "reverse_receipt", "receipt": "GRN-99"},
+      {"type": "approve_original_run"}
+    ],
+    "expected": {"code": "STALE_REVISION", "preserve_original_run": true, "reevaluate_as": "partial"}
+  },
+  {
+    "id": "policy_change",
+    "org": "atlas",
+    "case": "full",
+    "events": [
+      {"type": "supersede_policy", "version": 2, "effective_from": "2027-01-15", "price_increase_pct_gt": "5.00"},
+      {"type": "approve_original_run"}
+    ],
+    "expected": {"code": "STALE_REVISION", "preserve_original_run": true, "new_route": "ORDINARY_REVIEW"}
+  }
+]

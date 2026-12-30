@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "organizations": {
+    "atlas": {
+      "name": "Atlas Technologies",
+      "policy": {"version": 1, "effective_from": "2027-01-01", "source": "atlas-policy.txt", "price_increase_pct_gt": "2.00", "section": "4.2", "action": "MANAGER_REVIEW", "requires_receipt": true, "requires_human": true}
+    },
+    "birch": {
+      "name": "Birch Industries",
+      "policy": {"version": 1, "effective_from": "2027-01-01", "source": "birch-policy.txt", "price_increase_pct_gt": "5.00", "section": "4.2", "action": "MANAGER_REVIEW", "requires_receipt": true, "requires_human": true}
+    }
+  },
+  "vendor": {"id": "V-07", "name": "Office Supplies", "verified": true},
+  "order": {
+    "id": "PO-101", "revision": 1, "status": "approved", "approved_on": "2027-01-02",
+    "department": "Operations", "category": "Furniture", "vendor": "V-07", "currency": "INR",
+    "line": 1, "sku": "CHAIR-1", "description": "Office chair", "unit": "each",
+    "quantity": 10, "unit_price": "5000.00", "total": "50000.00"
+  },
+  "receipts": [
+    {"id": "GRN-98", "order": "PO-101", "line": 1, "accepted": 8, "returned": 0, "date": "2027-01-05"},
+    {"id": "GRN-99", "order": "PO-101", "line": 1, "accepted": 2, "returned": 0, "date": "2027-01-08"}
+  ],
+  "previous_bills": [
+    {"id": "INV-47", "date": "2027-01-09", "order": "PO-101", "line": 1, "vendor": "V-07", "quantity": 4, "unit_price": "5000.00", "total": "20000.00", "status": "posted"},
+    {"id": "INV-48", "date": "2027-01-12", "order": "PO-101", "line": 1, "vendor": "V-07", "quantity": 2, "unit_price": "5000.00", "total": "10000.00", "status": "posted"}
+  ],
+  "budget": {
+    "department": "Operations", "category": "Furniture", "period": "2027-01",
+    "currency": "INR", "allocated": "100000.00",
+    "snapshots": {
+      "standard": {"spent": "40000.00", "reservations": {}},
+      "reserved": {"spent": "47000.00", "reservations": {"PO-101": "50000.00"}},
+      "limited": {"spent": "54000.00", "reservations": {}}
+    }
+  },
+  "invoice": {
+    "id": "INV-49", "date": "2027-01-15", "vendor": "V-07", "order": "PO-101",
+    "currency": "INR", "sku": "CHAIR-1", "description": "Office chair", "unit": "each",
+    "quantity": 10, "unit_price": "5200.00", "total": "52000.00", "tax_scope": "excluded"
+  }
+}

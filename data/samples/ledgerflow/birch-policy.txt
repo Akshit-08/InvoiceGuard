@@ -1,0 +1,7 @@
+Birch Industries | Procurement policy v1 | Effective 2027-01-01
+Fictional training document
+
+4.1 Hold quantities above the unbilled quantity ordered and accepted.
+4.2 Unit price increases above 5% require manager review.
+4.3 Hold uncovered amounts that exceed available budget. Credit the order's existing reservation once.
+4.4 Require a human decision. Resolve missing evidence and mandatory holds before approval.

@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Marked the LedgerFlow PDF samples as binary to prevent line-ending conversion on checkout.
+- Added [LF-002 fictional procurement fixtures](data/samples/ledgerflow/README.md), reproducible invoices and golden checks for extraction, tolerance boundaries, prior bills and reserved funds.
+
+### Documentation
+
+- Recorded the [LF-001 baseline](docs/LF-001_BASELINE.md), Windows dependency versions and isolated test procedure, including offline failures and model compatibility warnings.
+- Added the [LedgerFlow blueprint](docs/LEDGERFLOW_BLUEPRINT.md) with the migration plan, reference scenarios and separate portfolio and business pilot checks.
+- Documented the cloud worker option and billing constraints.
+- Recorded the Railway Free hosting assessment for the proposed LedgerFlow API.
+
 ## [0.5.5] - 2026-11-16
 
 ### Changed

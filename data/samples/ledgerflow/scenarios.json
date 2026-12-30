@@ -1,0 +1,12 @@
+{
+  "partial": {"receipts": ["GRN-98"], "previous_bills": [], "budget": "standard"},
+  "full": {"receipts": ["GRN-98", "GRN-99"], "previous_bills": [], "budget": "standard"},
+  "atlas_boundary": {"receipts": ["GRN-98", "GRN-99"], "previous_bills": [], "budget": "standard", "bill": {"unit_price": "5100.00", "total": "51000.00"}},
+  "birch_boundary": {"receipts": ["GRN-98", "GRN-99"], "previous_bills": [], "budget": "standard", "bill": {"unit_price": "5250.00", "total": "52500.00"}},
+  "above_both": {"receipts": ["GRN-98", "GRN-99"], "previous_bills": [], "budget": "standard", "bill": {"unit_price": "5250.01", "total": "52500.10"}},
+  "previously_billed": {"receipts": ["GRN-98", "GRN-99"], "previous_bills": ["INV-47", "INV-48"], "budget": "standard", "bill": {"quantity": 6, "unit_price": "5000.00", "total": "30000.00"}},
+  "reserved": {"receipts": ["GRN-98", "GRN-99"], "previous_bills": [], "budget": "reserved"},
+  "limited": {"receipts": ["GRN-98", "GRN-99"], "previous_bills": [], "budget": "limited", "bill": {"unit_price": "5000.00", "total": "50000.00"}},
+  "missing_order": {"receipts": [], "previous_bills": [], "budget": "standard", "order_available": false},
+  "uncertain_ocr": {"receipts": ["GRN-98", "GRN-99"], "previous_bills": [], "budget": "standard", "unverified_field": "unit_price"}
+}

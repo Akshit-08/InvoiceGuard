@@ -497,3 +497,27 @@ Initial evaluation showed end-to-end ROC-AUC of 0.54, PR-AUC of 0.66, precision 
 - **Bi-directional Smooth Scrub**: Reverses seamlessly when scrolling backwards. Tested and verified with 0 build errors.
 
 
+
+## LedgerFlow hosting review — 2026-12-30
+
+Evaluated Railway Free for the lightweight API. Keep OCR and ML in a separate worker. Verify peak memory under 0.5 GB, idle sleep and usage before selecting a host. No deployment or runtime changes.
+
+## LedgerFlow cloud worker review — 2026-12-30
+
+Considered Modal asynchronous CPU jobs to remove the laptop dependency. Requires a payment method and explicit spending limits. Benchmark memory, runtime and end-to-end costs with synthetic files before deployment. No services provisioned.
+
+## LedgerFlow design baseline — 2026-12-30
+
+Added the [LedgerFlow engineering blueprint](LEDGERFLOW_BLUEPRINT.md) covering reuse of InvoiceGuard, tenant boundaries, financial controls, asynchronous processing, retrieval and deployment. Documented acceptance scenarios, phased delivery and business pilot prerequisites. Next task is LF-001, the clean baseline run. Planning only. No application code, data or deployments changed.
+
+## Phase 0 · LF-001 baseline — 2026-12-31
+
+[Baseline and safe runbook](LF-001_BASELINE.md) recorded for dc29f66. On Windows with Python 3.11.18, Ruff passed and 95 backend tests passed with cached weights. Two analysis tests failed offline with an empty cache. Node 24.16.0 passed typecheck, 12 tests and build. Lint reported 11 warnings. Recorded memory, model compatibility and demo reset findings. No feature changes or remote CI verification. Next is LF-002, fictional reference fixtures.
+
+## Phase 0 · LF-002 reference fixtures — 2026-12-31
+
+Added the [two-company chair purchase](../data/samples/ledgerflow/README.md), two reproducible fictional PDFs, ten cases per organization, twenty independent expected results and three future transaction scenarios. The PDF reader captures PO-101, but the existing heuristic extractor does not populate po_number. Track that work for the review slice. No production reconciliation or database behavior changed.
+
+Verified both PDFs visually. Python 3.11.18, Ruff clean, 24 added checks and 119/119 total backend tests passing in an isolated local snapshot with cached weights. Remote CI not run. Next engineering ticket is LF-003, PostgreSQL and Alembic bootstrap.
+
+Marked LedgerFlow sample PDFs as binary to preserve their bytes across Git checkouts.
