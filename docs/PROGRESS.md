@@ -521,3 +521,38 @@ Added the [two-company chair purchase](../data/samples/ledgerflow/README.md), tw
 Verified both PDFs visually. Python 3.11.18, Ruff clean, 24 added checks and 119/119 total backend tests passing in an isolated local snapshot with cached weights. Remote CI not run. Next engineering ticket is LF-003, PostgreSQL and Alembic bootstrap.
 
 Marked LedgerFlow sample PDFs as binary to preserve their bytes across Git checkouts.
+
+## LF-003 · PostgreSQL and Alembic — 2026-12-31
+
+Added [database setup and migration rehearsal](LF-003_POSTGRES.md). Revision 0001_organizations creates the organization root with RLS enabled. An empty table rolls back. A populated table blocks the downgrade. Verified the legacy SQLite checksum before and after, with no change. No legacy import or API cutover.
+
+Local PostgreSQL 17.12 and Python 3.11.18 passed 7 focused checks and 126 total isolated backend tests with cached weights. Ruff passed. The empty local ledgerflow_dev database is at head and the server is stopped. Docker was unavailable and WSL could not mount its disk, so verification used portable native PostgreSQL. Compose and hosted CI remain unverified. Next is LF-004, membership and tenant authorization.
+
+## LF-004 · Multi-tenant authorization — 2026-12-31
+
+Added the [v2 access layer](LF-004_AUTHORIZATION.md), scoped memberships, transaction-local PostgreSQL policies, audited membership changes and operator-only bootstrap. Signed test identities exercised two organizations, one pooled connection, no context, revoked access, forbidden changes, replay and rollback protection. The isolated PostgreSQL 17.12 run passed all 130 backend tests. Live Supabase and hosted CI remain unverified. LF-005 will protect document uploads and downloads.
+Local ledgerflow_dev is at 0002_memberships with an empty organization list. Verified restricted API startup and 401 without authentication, stopped the server and confirmed the original SQLite checksum was unchanged.
+
+## LF-004A · Supabase development setup — completed
+
+Added the [hosted setup guide](LF-004A_SUPABASE.md), interactive helper and offline tests. Live Auth settings accepted the publishable key and the verifier loaded an ES256 key. Ruff and 13 focused unit tests passed. Hosted migrations, restricted login, first enrollment and real user isolation remain pending. No hosted database changes were made.
+
+LF-004A pooler preflight reached port 5432 but the public CA bundle could not verify the chain. Added support for the dashboard CA in .venv/supabase-ca.crt with hostname verification. Ruff and 14 focused tests passed. Live TLS verification with the project CA, migrations and two-user checks are pending.
+
+**Closure.** The operator confirmed the hosted migration, restricted runtime checks, first administrator enrollment, two-account 200/404 smoke test with exit code 0, Swagger 401 and audit inspection. LF-004A is complete. The earlier pending items above describe the initial rehearsal.
+
+## LF-004B · Frontend authentication — completed
+
+Added the [standalone LedgerFlow UI](LF-004B_AUTH.md), Supabase email and password flows, protected routes, workspace discovery and migration 0003_workspaces. A separate upgrade command preserves existing enrollment. Local tests passed (139 backend, 18 frontend), with strict LedgerFlow build, Ruff and focused frontend lint. Headless Chrome used simulated Auth and workspace responses for signup, recovery, login, selection, refresh, empty state and sign-out. The user confirmed the hosted upgrade and successful live browser checks, including account access, persistence, protected routes and email flows. Hosted CI remains unverified. Removed the redundant account heading, corrected LedgerFlow branding and aligned the password icon with the actual visibility state in Edge.
+
+## LF-005 · Private document storage — local verification complete
+
+Added [private document setup](LF-005_STORAGE.md), direct uploads, workspace authorization, integrity and format checks, recoverable finalization, download checks and operator cleanup. Docker Desktop with Compose passed the LF-003 rehearsal on PostgreSQL 17.12 and a rolled-back pgvector extension test. All 145 backend tests passed in an isolated copy. All 20 frontend tests, LedgerFlow build, focused Oxlint and Ruff passed. Hosted 0004 migration, private bucket setup, real signed upload and browser smoke test and GitHub CI remain pending. Only synthetic fixtures are supported. No worker or scheduled cleanup is running.
+
+**LF-005 closure.** The operator completed hosted setup and confirmed uploads and downloads work.
+
+## LF-006 · Procurement records — locally verified
+
+Added [procurement setup and demo](LF-006_PROCUREMENT.md), migration 0005_procurement, role-specific forms, independent order approval, goods movements, INR allocations and transactional replay history. Docker PostgreSQL passed all 147 backend tests in a disposable checkout, including duplicate keys, stale revisions, returns, cross-workspace references, revocation and rollback protection. All 23 frontend tests, strict build, LedgerFlow Oxlint and Ruff passed. Headless Chrome exercised six form actions using simulated responses. Hosted upgrade and multi-account verification remain pending, along with GitHub CI. CSV import, invoice reconciliation and budget consumption are separate follow-ups.
+
+**LF-006 closure.** The operator confirmed the hosted upgrade and successful tests A–E covering vendor registration, submission, independent approval, budget allocation and both partial deliveries.

@@ -1,5 +1,9 @@
 # InvoiceGuard
 
+[LedgerFlow procurement setup and demo](docs/LF-006_PROCUREMENT.md)
+
+[LedgerFlow private document setup and verification](docs/LF-005_STORAGE.md)
+
 > **Explainable Multimodal Invoice Anomaly & Fraud-Risk Detection Platform**
 
 [![CI](https://github.com/Akshit-08/InvoiceGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/Akshit-08/InvoiceGuard/actions/workflows/ci.yml)
@@ -145,6 +149,9 @@ python scripts/seed_demo.py
 ---
 
 ## Repository Documentation
+- [LedgerFlow authorization and workspace setup](docs/LF-004_AUTHORIZATION.md)
+- [LedgerFlow engineering blueprint](docs/LEDGERFLOW_BLUEPRINT.md)
+- [LedgerFlow PostgreSQL setup and migration rehearsal](docs/LF-003_POSTGRES.md)
 - [Master Blueprint (Source of Truth)](docs/BLUEPRINT.md)
 - [API Reference & Contracts](docs/API.md)
 - [Evaluation Report & Metrics](docs/EVALUATION.md)

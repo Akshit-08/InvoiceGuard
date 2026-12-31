@@ -1,5 +1,13 @@
 # Changelog
 
+## LF-006 · Procurement records
+
+Added workspace forms for vendor registration, purchase order revisions, independent approval, goods receipts, returns, monthly INR allocations and new member enrollment. Migration 0005_procurement includes tenant policies and append-only event records. See [upgrade and demo](docs/LF-006_PROCUREMENT.md). The operator confirmed all five hosted procurement tests, from vendor registration through partial deliveries.
+
+## LF-005 · Private document storage
+
+Added workspace uploads and downloads, private Supabase grants, validation and retry handling, migration 0004_documents, expired upload cleanup and Docker-backed isolation tests. See [deployment steps](docs/LF-005_STORAGE.md). The operator verified hosted upload and download.
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
@@ -7,8 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Removed duplicate password controls in Edge, matched the eye icon to password visibility and corrected the LedgerFlow sign-in heading and footer.
+
 ### Added
 
+- Added [LedgerFlow browser authentication](docs/LF-004B_AUTH.md), protected workspace selection, and migration 0003_workspaces for verified membership discovery.
+- Added an opt-in [LF-004A Supabase setup and access check](docs/LF-004A_SUPABASE.md) for hosted development with project-specific database CA support.
+- Added [LF-004 workspace authorization](docs/LF-004_AUTHORIZATION.md) with signed identities, restricted database access and membership history.
+
+- Added LF-003 PostgreSQL bootstrap, an Alembic migration for organizations, local Compose configuration and a disposable rollback test with a dedicated CI job. See the [database runbook](docs/LF-003_POSTGRES.md).
 - Marked the LedgerFlow PDF samples as binary to prevent line-ending conversion on checkout.
 - Added [LF-002 fictional procurement fixtures](data/samples/ledgerflow/README.md), reproducible invoices and golden checks for extraction, tolerance boundaries, prior bills and reserved funds.
 

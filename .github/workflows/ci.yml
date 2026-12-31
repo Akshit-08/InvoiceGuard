@@ -7,6 +7,38 @@ on:
     branches: [ main ]
 
 jobs:
+  ledgerflow-migrations:
+    name: LedgerFlow PostgreSQL rehearsal
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: lf_admin
+          POSTGRES_PASSWORD: ci_only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U lf_admin -d postgres"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements-db.txt
+            backend/requirements-identity.txt
+      - run: python -m pip install -r backend/requirements-identity.txt "pytest>=8,<9" "httpx>=0.27,<1"
+      - name: Check schema, rollback and nonempty-table protection
+        env:
+          LEDGERFLOW_TEST_ADMIN_URL: postgresql://lf_admin:ci_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+        run: >-
+          python -m pytest backend/tests/unit/test_ledgerflow_database.py
+          backend/tests/integration/test_ledgerflow_migrations.py
+          backend/tests/integration/test_tenant_authorization.py -v
+
   backend-test:
     name: Backend Lint & Tests
     runs-on: ubuntu-latest
@@ -18,7 +50,10 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
-          cache-dependency-path: "backend/requirements.txt"
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-db.txt
+            backend/requirements-identity.txt
 
       - name: Install dependencies
         run: |
@@ -42,7 +77,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
           cache-dependency-path: 'frontend/package-lock.json'
       - name: Install Frontend Dependencies
@@ -60,3 +95,6 @@ jobs:
       - name: Frontend Build
         working-directory: frontend
         run: npm run build
+      - name: LedgerFlow strict typecheck and build
+        working-directory: frontend
+        run: npm run build:ledgerflow

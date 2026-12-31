@@ -128,3 +128,23 @@ The `FusionEngine` checks for the ML artifact and falls back to baseline if not 
 
 12. **API contract**: The `/invoices/{id}` response always includes `ml_score`, `baseline_score`, `fusion_mode`, and `shap_top` (even when `fusion_mode="baseline"`; in that case `ml_score=null`).
 
+## ADR 010: Separate the LedgerFlow schema from InvoiceGuard startup
+
+LF-003 uses an explicit PostgreSQL migration URL, a dedicated ledgerflow schema and SQLAlchemy metadata independent of the v1 SQLite engine. Run Alembic as a deployment step. Leave existing invoice storage untouched until a separate data import can reconcile ownership, monetary values and document references.
+
+Start with organizations only. Enable RLS without application policies or grants until LF-004 supplies a restricted role and verified membership context. Reject rollback of a populated root table. The additional migration configuration keeps API startup, legacy demo resets and v2 DDL independent.
+
+## ADR 011: Keep identity verification and tenant authorization separate
+
+Run the v2 API separately from the legacy anonymous routes. Use the verified Supabase subject as the identity and PostgreSQL memberships as the authority for workspace roles. The tenant in the path is a requested scope. Recheck active membership inside every transaction. Use a non-owner login and reset context automatically at transaction end. An RLS helper reads only the current actor's roles to avoid recursive membership policies.
+
+Use a constrained set of role names on each tenant/user pair and a code-defined permission map until custom roles are needed. The Auth provider owns profiles. Initial enrollment is a trusted operator action, while later changes are audited by a trigger using the verified subject. Keep runtime database credentials private because transaction settings are a server trust boundary.
+
+
+## LF-005 | Private storage
+
+Use a private bucket with server-generated paths and direct signed writes. Serve downloads through the API so revocation applies to each new request. Demo admins and accountants can upload, auditors can read. Scope each upload to the initiating actor for finalization. Store one durable job identifier on the document until worker dispatch is implemented. Wait three hours beyond application expiry before deleting abandoned objects to cover late provider writes. See [LF-005](LF-005_STORAGE.md).
+
+## LF-006 | Independent procurement sources
+
+Keep immutable submitted revisions and reference the exact revision in a separate manager approval. Reject self-approval, stale approvals and changes after approval. Serialize writes at workspace level for the small demo. Only receiving staff can add accepted or returned quantities. Finance heads allocate monthly INR amounts from independent references. An initial allocation alone is insufficient evidence of available funds. The [demo guide](LF-006_PROCUREMENT.md) describes limits and role assignments.
