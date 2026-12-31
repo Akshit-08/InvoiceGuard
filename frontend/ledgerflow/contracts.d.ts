@@ -124,6 +124,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/orgs/{org_id}/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_api_v2_orgs__org_id__imports_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/orgs/{org_id}/imports/{batch_id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit */
+        post: operations["commit_api_v2_orgs__org_id__imports__batch_id__commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/orgs/{org_id}/members": {
         parameters: {
             query?: never;
@@ -341,6 +375,37 @@ export interface components {
              */
             vendor_id: string;
         };
+        /** Preview */
+        Preview: {
+            /** Batch Id */
+            batch_id?: string | null;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /**
+             * Errors
+             * @default []
+             */
+            errors: string[];
+            /** Fields */
+            fields: string[];
+            /** Headers */
+            headers: string[];
+            /**
+             * Imported
+             * @default false
+             */
+            imported: boolean;
+            /**
+             * Rows
+             * @default []
+             */
+            rows: {
+                [key: string]: string;
+            }[];
+        };
         /** Receipt */
         Receipt: {
             /** Expected Revision */
@@ -389,6 +454,20 @@ export interface components {
          * @enum {string}
          */
         Role: "admin" | "buyer" | "receiving" | "accountant" | "manager" | "finance_head" | "auditor";
+        /** Source */
+        Source: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "vendors" | "orders";
+            /** Mapping */
+            mapping?: {
+                [key: string]: string;
+            } | null;
+            /** Source */
+            source: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -668,6 +747,77 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_v2_orgs__org_id__imports_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Source"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    commit_api_v2_orgs__org_id__imports__batch_id__commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Source"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
                 };
             };
             /** @description Validation Error */

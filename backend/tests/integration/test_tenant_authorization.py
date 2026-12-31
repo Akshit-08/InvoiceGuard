@@ -532,3 +532,118 @@ def test_procurement_tenant_keys_and_revocation(client: TestClient) -> None:
     )
     assert client.post(A + "/vendors", headers=key, json=body).status_code == 404
     assert client.get(B + "/procurement", headers=key).status_code == 200
+
+
+def test_csv_import(client: TestClient) -> None:
+    buyer = headers(BOTH)
+    preview = A + "/imports/preview"
+    body = {
+        "kind": "vendors",
+        "source": 'Supplier,ID\n"Office, Ltd",V-07',
+        "mapping": {"code": "ID", "name": "Supplier"},
+    }
+    assert client.post(preview, headers=headers(AUDITOR), json=body).status_code == 403
+    data = client.post(preview, headers=buyer, json=body).json()
+    assert data["rows"] == [{"code": "V-07", "name": "Office, Ltd"}]
+    commit = A + "/imports/" + data["batch_id"] + "/commit"
+    assert client.get(A + "/procurement", headers=buyer).json()["vendors"] == []
+    assert (
+        client.post(
+            commit, headers=buyer, json=body | {"source": "Supplier,ID\nNew,V-08"}
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            commit, headers=buyer, json=body | {"mapping": {"name": "ID", "code": "Supplier"}}
+        ).status_code
+        == 409
+    )
+    for _ in range(2):
+        assert client.post(commit, headers=buyer, json=body).json()["imported"]
+    assert client.post(preview, headers=buyer, json=body).json()["imported"]
+    fields = (
+        "number,vendor_code,department,category,sku,description,unit,quantity,unit_price,currency"
+    )
+    row = "PO-101,V-07,Ops,Furniture,S1,Chair,each,2,145.5001,INR"
+    order = {
+        "kind": "orders",
+        "source": "\n".join([fields, row, row.replace("S1", "S2")]),
+        "mapping": {k: k for k in fields.split(",")},
+    }
+    for bad in [
+        row,
+        row.replace("V-07", "V-08"),
+        row.replace("Ops", "Other"),
+        row.replace(",2,", ",0,"),
+    ]:
+        error = client.post(
+            preview, headers=buyer, json=order | {"source": "\n".join([fields, row, bad])}
+        ).json()
+        assert error["errors"][0].startswith("Row 3") and not error["batch_id"]
+    data = client.post(preview, headers=buyer, json=order).json()
+    assert data["count"] == 1
+    path = "/imports/" + data["batch_id"] + "/commit"
+    other = uuid4()
+    grant_demo_roles(client, other, ["buyer"])
+    assert client.post(A + path, headers=headers(other), json=order).status_code == 409
+    assert client.post(B + path, headers=buyer, json=order).status_code == 403
+    for _ in range(2):
+        assert client.post(A + path, headers=buyer, json=order).json()["imported"]
+    records = client.get(A + "/procurement", headers=buyer).json()
+    assert len(records["vendors"]) == len(records["orders"]) == 1
+    po = records["orders"][0]
+    assert po["status"] == "submitted" and po["revision"] == 1
+    assert len(po["lines"]) == 2 and po["lines"][0]["unit_price"] == "145.5001"
+    audit = client.get(A + "/audit.csv", headers=headers(AUDITOR)).text
+    assert (
+        audit.count("CSVImport") == 2 and data["batch_id"] in audit and "Office, Ltd" not in audit
+    )
+
+
+def test_stale_csv(client: TestClient) -> None:
+    body = {
+        "kind": "vendors",
+        "source": "code,name\nA,First\nB,Second",
+        "mapping": {"code": "code", "name": "name"},
+    }
+    buyer = headers(BOTH)
+    batch = client.post(A + "/imports/preview", headers=buyer, json=body).json()["batch_id"]
+    assert (
+        client.post(A + "/vendors", headers=buyer, json={"code": "B", "name": "New"}).status_code
+        == 201
+    )
+    assert client.post(f"{A}/imports/{batch}/commit", headers=buyer, json=body).status_code == 409
+    assert len(client.get(A + "/procurement", headers=buyer).json()["vendors"]) == 1
+
+
+def test_import_workspace_and_revocation(client: TestClient) -> None:
+    user = uuid4()
+    grant_demo_roles(client, user, ["buyer"])
+    change = {
+        "roles": ["buyer"],
+        "active": True,
+        "expected_revision": 0,
+        "reason": "Import exercise",
+    }
+    assert client.put(f"{B}/members/{user}", headers=headers(BOB), json=change).status_code == 200
+    buyer = headers(user)
+    body = {
+        "kind": "vendors",
+        "source": "code,name\nA,First",
+        "mapping": {"code": "code", "name": "name"},
+    }
+    batch = client.post(A + "/imports/preview", headers=buyer, json=body).json()["batch_id"]
+    path = f"/imports/{batch}/commit"
+    assert client.post(B + path, headers=buyer, json=body).status_code == 409
+    assert (
+        client.put(
+            f"{A}/members/{user}",
+            headers=headers(ALICE),
+            json=change | {"active": False, "expected_revision": 1},
+        ).status_code
+        == 200
+    )
+    assert client.post(A + path, headers=buyer, json=body).status_code == 404
+    for org, admin in [(A, ALICE), (B, BOB)]:
+        assert client.get(org + "/procurement", headers=headers(admin)).json()["vendors"] == []

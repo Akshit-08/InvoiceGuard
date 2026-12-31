@@ -9,7 +9,7 @@ from backend.app.core.ledgerflow_db import SCHEMA, LedgerFlowBase, migration_url
 from backend.app.modules.documents.audit import history  # noqa: F401
 from backend.app.modules.documents.models import Document  # noqa: F401
 from backend.app.modules.identity import models  # noqa: F401  (register metadata)
-from backend.app.modules.procurement import schema_v1  # noqa: F401
+from backend.app.modules.procurement import import_schema, schema_v1  # noqa: F401
 
 
 def include_name(name: str | None, type_: str, parent_names: dict[str, Any]) -> bool:

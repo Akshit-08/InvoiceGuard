@@ -1,0 +1,3 @@
+number,vendor_code,department,category,sku,description,unit,quantity,unit_price,currency
+PO-CSV-101,V-CSV-07,Operations,Furniture,CHAIR-1,Office chair,each,10,5000.00,INR
+PO-CSV-101,V-CSV-07,Operations,Furniture,DESK-1,Office desk,each,2,8000.00,INR
