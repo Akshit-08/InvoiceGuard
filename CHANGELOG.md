@@ -2,7 +2,7 @@
 
 ## LF-008 · Structured policy editor
 
-Added policy drafts, independent finance review and publication, source excerpts, historical versions, date and scope lookup, and conflict checks. The workspace audit CSV includes policy actions. See [migration 0008 and the Atlas walkthrough](docs/LF-008_POLICIES.md).
+Added policy drafts, independent finance review and publication, source excerpts, historical versions, date and scope lookup, and conflict checks. The workspace audit CSV includes policy actions. The operator confirmed the Supabase upgrade and all five hosted checks passed. See [migration 0008 and the Atlas walkthrough](docs/LF-008_POLICIES.md).
 
 ## Pre-LF-008 · Chair example
 

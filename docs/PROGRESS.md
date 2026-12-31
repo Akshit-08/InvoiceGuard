@@ -578,8 +578,8 @@ The LF-007 GitHub [workflow](https://github.com/Akshit-08/InvoiceGuard/actions/r
 
 The CSV path preserves CHAIR-1. Section 7 now specifies PO number, SKU and description fallback with manual selection for ambiguity. Invoice matching and remaining-budget calculation are Phase 3 work and were not tested. No hosted data changed.
 
-## LF-008 · Structured policy editor — locally verified
+## LF-008 · Structured policy editor — completed
 
 Added [setup and five hosted checks](LF-008_POLICIES.md), migration 0008_policies, typed price and amount rules, scoped date lookup, independent finance review, publication, withdrawal and replacement history. Source references include a hash of the entered excerpt. Policy actions appear in the audit CSV. Admins can enroll new accountants.
 
-All 180 backend tests passed in an isolated copy with local PostgreSQL and the cached embedding model. All 23 frontend tests, strict LedgerFlow build, Oxlint, Ruff, contract checks and a Chrome scenario using simulated services passed. The scenario also checked mobile dialog width. The temporary database server was stopped. Hosted Supabase upgrade, two-account verification and GitHub CI remain pending. Invoice reconciliation and document retrieval remain in Phases 3 and 5.
+All 180 backend tests passed in an isolated copy with local PostgreSQL and the cached embedding model. All 23 frontend tests, strict LedgerFlow build, Oxlint, Ruff, contract checks and a Chrome scenario using simulated services passed. The scenario also checked mobile dialog width. The temporary database server was stopped. The operator upgraded Supabase to 0008_policies and confirmed all five hosted checks passed. These covered draft creation, inactive drafts, independent finance review and publication, date-based lookup and rejection of overlapping rules. Invoice reconciliation and document retrieval remain in Phases 3 and 5.
