@@ -2,6 +2,8 @@
 
 [LedgerFlow foundation checks, upgrade and outstanding work](docs/FOUNDATION_CHECKS.md)
 
+[LedgerFlow structured policy editor and setup](docs/LF-008_POLICIES.md)
+
 [LedgerFlow CSV import and sample files](docs/LF-007_CSV_IMPORT.md)
 
 [LedgerFlow procurement setup and demo](docs/LF-006_PROCUREMENT.md)

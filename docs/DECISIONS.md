@@ -152,3 +152,9 @@ Keep immutable submitted revisions and reference the exact revision in a separat
 ## Foundation review before LF-007
 
 Do not infer tenant ownership from recoverable file hashes. Preserve legacy data in a local snapshot and use isolated PostgreSQL staging for reconciliation only. Export minimized history for workspace admins and auditors. Record download authorization. Browser receipt cannot be inferred. Keep automated cleanup opt-in and separate from the runtime login. Test with synthetic services and preserve a separate manual hosted check. See [foundation review](FOUNDATION_CHECKS.md).
+
+## LF-008 · Structured policy decisions
+
+Use a single typed escalation per version. Accountants and finance heads may draft. A different finance head reviews and publishes. Auditors read. Published content and action history are append-only. The approved successor sets a derived inclusive end date for its predecessor without changing its text. A withdrawn draft can be copied and corrected. Prioritize the most specific scope, then the highest priority within it. Two equivalent published definitions may not overlap. The confirmed invoice date is supplied as a local calendar date.
+
+Source text is entered by a person with a section and optional page. Only the stored excerpt is hashed. Human verification remains necessary until the Phase 5 document library. The initial editor routes price increase and INR amount exceptions for human review. It cannot override receipt or budget holds.

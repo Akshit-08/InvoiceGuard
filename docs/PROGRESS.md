@@ -577,3 +577,9 @@ The first LF-007 CI run passed five jobs. Windows changed the generated TypeScri
 The LF-007 GitHub [workflow](https://github.com/Akshit-08/InvoiceGuard/actions/runs/52985914384) passed all six jobs. The new [chair seed test](../data/samples/ledgerflow/README.md#seed-the-buyer-records-in-a-disposable-database) passed on disposable PostgreSQL. One buyer imported identical V-07 and PO-101 files in both workspaces. Separate roles approved each order, posted FIN-01 and recorded deliveries. Replays preserved both snapshots, including eight chairs in Atlas and ten in Birch. Foreign batch, order and line references were rejected. This covers local imported-record isolation. Hosted two-workspace parity remains separate.
 
 The CSV path preserves CHAIR-1. Section 7 now specifies PO number, SKU and description fallback with manual selection for ambiguity. Invoice matching and remaining-budget calculation are Phase 3 work and were not tested. No hosted data changed.
+
+## LF-008 · Structured policy editor — locally verified
+
+Added [setup and five hosted checks](LF-008_POLICIES.md), migration 0008_policies, typed price and amount rules, scoped date lookup, independent finance review, publication, withdrawal and replacement history. Source references include a hash of the entered excerpt. Policy actions appear in the audit CSV. Admins can enroll new accountants.
+
+All 180 backend tests passed in an isolated copy with local PostgreSQL and the cached embedding model. All 23 frontend tests, strict LedgerFlow build, Oxlint, Ruff, contract checks and a Chrome scenario using simulated services passed. The scenario also checked mobile dialog width. The temporary database server was stopped. Hosted Supabase upgrade, two-account verification and GitHub CI remain pending. Invoice reconciliation and document retrieval remain in Phases 3 and 5.

@@ -26,7 +26,7 @@ $py = ".\.venv\lf001\source\.venv\Scripts\python.exe"
 & $py -m scripts.ledgerflow_supabase serve-storage
 ```
 
-Confirm the existing development project and enter credentials privately at prompts. Expect `CSV import schema ready (0007_import_batches).` Keep the existing accounts, workspace and storage bucket. Do not repeat setup or enrollment. In a second terminal run `npm run dev:ledgerflow --workspace frontend`. Open Atlas at http://localhost:5174.
+Confirm the existing development project and enter credentials privately at prompts. Expect `Policy schema ready (0008_policies).` Keep the existing accounts, workspace and storage bucket. Do not repeat setup or enrollment. In a second terminal run `npm run dev:ledgerflow --workspace frontend`. Open Atlas at http://localhost:5174.
 
 1. As administrator upload a new fictional invoice, wait for verification and download it.
 2. Select **Download audit CSV**. Confirm document.reserved, document.verified and document.download_authorized reference the same document UUID. The last action means the API authorized a response. It cannot prove the browser saved the file.
