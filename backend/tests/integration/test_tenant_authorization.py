@@ -1,5 +1,6 @@
 """Signed offline identities and actual PostgreSQL policies, with one pooled connection."""
 
+import csv
 import hashlib
 import io
 import json
@@ -7,6 +8,7 @@ import secrets
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 import jwt
@@ -647,3 +649,148 @@ def test_import_workspace_and_revocation(client: TestClient) -> None:
     assert client.post(A + path, headers=buyer, json=body).status_code == 404
     for org, admin in [(A, ALICE), (B, BOB)]:
         assert client.get(org + "/procurement", headers=headers(admin)).json()["vendors"] == []
+
+
+def chair_csv(kind: str, row: dict[str, str]) -> dict[str, Any]:
+    stream = io.StringIO()
+    writer = csv.DictWriter(stream, fieldnames=list(row))
+    writer.writeheader()
+    writer.writerow(row)
+    return {"kind": kind, "source": stream.getvalue(), "mapping": {k: k for k in row}}
+
+
+def test_imported_chair_workspaces(client: TestClient) -> None:
+    """Seed identical purchase records, with the second delivery only in Birch."""
+    seed = json.loads(
+        (Path(__file__).resolve().parents[3] / "data/samples/ledgerflow/records.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    po, vendor, budget = seed["order"], seed["vendor"], seed["budget"]
+    vendor_csv = chair_csv("vendors", {"code": vendor["id"], "name": vendor["name"]})
+    order_csv = chair_csv(
+        "orders",
+        {
+            "number": po["id"],
+            "vendor_code": po["vendor"],
+            **{
+                k: str(po[k])
+                for k in (
+                    "department",
+                    "category",
+                    "currency",
+                    "sku",
+                    "description",
+                    "unit",
+                    "quantity",
+                    "unit_price",
+                )
+            },
+        },
+    )
+    buyer, manager, receiver, finance = (uuid4() for _ in range(4))
+
+    def post(url: str, actor: UUID, body: dict[str, Any]) -> dict[str, Any]:
+        response = client.post(url, headers=headers(actor), json=body)
+        assert response.is_success, response.text
+        return response.json()
+
+    def snapshot(org: str) -> dict[str, Any]:
+        return client.get(org + "/procurement", headers=headers(buyer)).json()
+
+    def import_once(org: str, body: dict[str, Any]) -> str:
+        preview = post(org + "/imports/preview", buyer, body)
+        assert preview["count"] == 1 and not preview["imported"], preview["errors"]
+        batch = preview["batch_id"]
+        assert post(f"{org}/imports/{batch}/commit", buyer, body)["imported"]
+        return batch
+
+    batches = {}
+    lines = {}
+    for org, admin in [(A, ALICE), (B, BOB)]:
+        for user, role in [
+            (buyer, "buyer"),
+            (manager, "manager"),
+            (receiver, "receiving"),
+            (finance, "finance_head"),
+        ]:
+            change = {
+                "roles": [role],
+                "active": True,
+                "expected_revision": 0,
+                "reason": "Chair seed",
+            }
+            assert client.put(
+                f"{org}/members/{user}", headers=headers(admin), json=change
+            ).is_success
+        import_once(org, vendor_csv)
+        batches[org] = import_once(org, order_csv)
+        data = snapshot(org)
+        [supplier] = data["vendors"]
+        [order] = data["orders"]
+        [line] = order["lines"]
+        assert order["vendor_id"] == supplier["id"] and supplier["code"] == po["vendor"]
+        assert order["number"] == "PO-101" and order["status"] == "submitted"
+        assert line["sku"] == po["sku"] == "CHAIR-1" and line["description"] == po["description"]
+        assert line["quantity"] == "10.000000" and line["unit_price"] == "5000.0000"
+        lines[org] = {
+            "order_id": order["id"],
+            "line_id": line["id"],
+            "expected_revision": po["revision"],
+        }
+        post(
+            f"{org}/purchase-orders/{order['id']}/approve",
+            manager,
+            {"expected_revision": po["revision"]},
+        )
+        allocation = {
+            k: budget[k] for k in ("reference", "period", "currency", "department", "category")
+        }
+        post(org + "/budgets/entries", finance, allocation | {"amount": budget["allocated"]})
+
+    assert batches[A] != batches[B]
+    assert lines[A]["order_id"] != lines[B]["order_id"]
+    assert lines[A]["line_id"] != lines[B]["line_id"]
+    for org, other in [(A, B), (B, A)]:
+        for receipt in seed["receipts"]:
+            if org == A and receipt["id"] == "GRN-99":
+                continue
+            assert receipt["order"] == po["id"] and receipt["line"] == po["line"]
+            movement = {
+                "number": receipt["id"],
+                "received_on": receipt["date"],
+                "quantity": str(receipt["accepted"]),
+                "kind": "accept",
+            }
+            for target in (lines[other], lines[org] | {"line_id": lines[other]["line_id"]}):
+                assert (
+                    client.post(
+                        org + "/receipts", headers=headers(receiver), json=movement | target
+                    ).status_code
+                    == 404
+                )
+            post(org + "/receipts", receiver, movement | lines[org])
+
+    for org, other, accepted in [(A, B, "8.000000"), (B, A, "10.000000")]:
+        # The same file and actor now have a valid preview in both workspaces.
+        wrong = f"{org}/imports/{batches[other]}/commit"
+        assert client.post(wrong, headers=headers(buyer), json=order_csv).status_code == 409
+        before = snapshot(org)
+        for body in (vendor_csv, order_csv):
+            replay = post(org + "/imports/preview", buyer, body)
+            assert replay["imported"]
+            assert post(f"{org}/imports/{replay['batch_id']}/commit", buyer, body)["imported"]
+        assert snapshot(org) == before
+        [order] = before["orders"]
+        [line] = order["lines"]
+        [allocation] = before["allocations"]
+        assert len(before["vendors"]) == 1 and order["status"] == "approved"
+        assert line["net_accepted"] == accepted
+        assert all(
+            r["order_id"] == order["id"] and r["line_id"] == line["id"] for r in before["receipts"]
+        )
+        assert (
+            allocation["amount"] == budget["allocated"] and allocation["period"] == budget["period"]
+        )
+        for key in ("department", "category", "currency"):
+            assert allocation[key] == order[key] == budget[key]

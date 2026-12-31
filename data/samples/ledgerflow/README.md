@@ -19,6 +19,18 @@ Two unreceived chairs at the agreed rate explain ₹10,000. The unit price incre
 
 Now include GRN-99 for the remaining two chairs. The 4% increase exceeds [Atlas's 2% limit](atlas-policy.txt) and stays within [Birch's 5% limit](birch-policy.txt). Atlas routes to a manager. Birch routes to an ordinary human reviewer. Neither result authorizes a payment.
 
+## Seed the buyer records in a disposable database
+
+The [imported chair test](../../../backend/tests/integration/test_tenant_authorization.py) reads records.json and runs the purchasing steps through LedgerFlow. With the [local PostgreSQL test environment](../../../docs/LF-003_POSTGRES.md) and LEDGERFLOW_TEST_ADMIN_URL configured for a disposable loopback server, run this from the repository root.
+
+```powershell
+python -m pytest backend/tests/integration/test_tenant_authorization.py::test_imported_chair_workspaces -q
+```
+
+The same buyer imports identical vendor and PO CSVs in Atlas and Birch. A separate manager approves each order. Finance posts FIN-01 for ₹1,00,000 for January 2027 in each workspace. Receiving records GRN-98 in both and GRN-99 only in Birch. Replaying both files must leave Atlas at eight chairs and Birch at ten. The test drops its temporary database afterward. It never seeds your hosted workspaces.
+
+This covers the buyer records only. The budget is the starting allocation. The spent and reserved amounts, earlier invoice allocations and matching outcomes in the reference cases remain inputs for later reconciliation work.
+
 ## Fixture contract
 
 1. Choose one organization and one case from [scenarios.json](scenarios.json). Materialize an independent copy of the source records for that organization. Reused external IDs are intentional. Never join across workspaces. Use only the selected organization's policy and buyer name.
