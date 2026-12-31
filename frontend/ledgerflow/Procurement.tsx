@@ -1,3 +1,4 @@
+import { CsvImport } from "./CsvImport";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, orderBody, type Records } from "./procurementApi";
 
@@ -210,6 +211,12 @@ export function Procurement({
           )}
           {can("orders.submit") && (
             <>
+              <CsvImport
+                key={org + user}
+                base={base}
+                token={token}
+                refresh={() => setReload((n) => n + 1)}
+              />
               <details>
                 <summary>Add vendor</summary>
                 <form name="vendor" onSubmit={submit}>

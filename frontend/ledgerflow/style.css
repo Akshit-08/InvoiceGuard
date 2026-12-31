@@ -287,3 +287,43 @@ form [role="alert"] {
 .procurement p:empty {
   margin: 0;
 }
+
+.csv-import,
+.csv-import fieldset {
+  min-width: 0;
+  max-width: 100%;
+}
+.csv-import fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+.csv-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 12px;
+}
+.csv-map label,
+.csv-table th {
+  text-transform: capitalize;
+}
+.csv-table,
+.csv-import ul {
+  overflow: auto;
+  max-height: 280px;
+}
+.csv-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.csv-table th,
+.csv-table td {
+  text-align: left;
+  padding: 9px;
+  border-bottom: 1px solid #dae6e0;
+  white-space: nowrap;
+}
+.csv-table th {
+  position: sticky;
+  top: 0;
+  background: #f4faf7;
+}

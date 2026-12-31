@@ -2,8 +2,9 @@ import { test, expect } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-test("upload, approval and restricted audit download with simulated services", async ({
+test("CSV import, upload, approval and restricted audit download with simulated services", async ({
   page,
+  baseURL,
 }) => {
   const org = "11111111-1111-1111-1111-111111111111";
   const api = "/api/v2/orgs/" + org;
@@ -27,6 +28,7 @@ test("upload, approval and restricted audit download with simulated services", a
     roles: ["admin", "manager"],
     permissions: [
       "orders.approve",
+      "orders.submit",
       "documents.upload",
       "documents.read",
       "members.audit",
@@ -61,7 +63,7 @@ test("upload, approval and restricted audit download with simulated services", a
       }
       return route.abort();
     }
-    if (url.origin !== "http://localhost:5197") return route.abort();
+    if (url.origin !== baseURL) return route.abort();
     if (!path.startsWith("/api/")) return route.continue();
     expect(request.headers().authorization).toBe("Bearer fixture");
     if (path.endsWith("/me/workspaces")) return json([workspace]);
@@ -82,6 +84,20 @@ test("upload, approval and restricted audit download with simulated services", a
           },
         ],
       });
+    if (path.startsWith(api + "/imports/")) {
+      const { mapping, source } = request.postDataJSON();
+      expect(source).toContain("Supplier");
+      if (mapping) expect(mapping).toEqual({ code: "ID", name: "Supplier" });
+      return json({
+        fields: ["code", "name"],
+        headers: ["Supplier", "ID"],
+        rows: mapping ? [{ code: "V-07", name: "Office Supplies" }] : [],
+        errors: [],
+        count: 1,
+        batch_id: mapping ? "batch" : null,
+        imported: path.endsWith("/batch/commit"),
+      });
+    }
     if (path === api + "/purchase-orders/po/approve") {
       expect(request.postDataJSON()).toEqual({ expected_revision: 1 });
       approved = true;
@@ -122,7 +138,19 @@ test("upload, approval and restricted audit download with simulated services", a
   await page.getByText("Atlas Demo").click();
   await page.getByRole("button", { name: /Approve PO-101/ }).click();
   await expect(page.getByText("approved", { exact: true })).toBeVisible();
-  await page.locator("input[type=file]").setInputFiles({
+  await page.getByText("Import CSV", { exact: true }).click();
+  await page.getByLabel("CSV file").setInputFiles({
+    name: "vendors.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Supplier,ID\nOffice Supplies,V-07"),
+  });
+  await page.locator(".csv-map select").nth(0).selectOption("ID");
+  await page.locator(".csv-map select").nth(1).selectOption("Supplier");
+  await page.getByText("Preview rows").click();
+  await expect(page.locator(".csv-table")).toContainText("Office Supplies");
+  await page.getByText("Confirm import").click();
+  await expect(page.getByText(/Imported · 1 vendor/)).toBeVisible();
+  await page.locator("input[type=file]:not(.csv-import input)").setInputFiles({
     name: entry.name,
     mimeType: "application/pdf",
     buffer: sample,

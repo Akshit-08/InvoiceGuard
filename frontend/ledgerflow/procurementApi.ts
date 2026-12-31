@@ -85,7 +85,7 @@ export async function api(
   if (!response.ok) {
     const result = await response.json();
     throw new Error(
-      response.status === 422
+      response.status === 422 && !path.startsWith("/imports/")
         ? "Check dates, codes, required fields and decimal places."
         : result.error?.message || "Could not save the record.",
     );
