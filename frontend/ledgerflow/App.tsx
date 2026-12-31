@@ -137,7 +137,7 @@ export default function App() {
         )}
       </section>
       <footer>
-        LedgerFlow flags anomalies for human review. It does not determine
+        InvoiceGuard flags anomalies for human review. It does not determine
         fraud.
       </footer>
     </main>
@@ -318,6 +318,48 @@ function Workspaces({ session }: { session: Session }) {
     />
   );
 }
+function AuditDownload({ id, token }: { id: string; token: string }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function download() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const response = await fetch("/api/v2/orgs/" + id + "/audit.csv", {
+        headers: { Authorization: "Bearer " + token },
+        signal: AbortSignal.timeout(20000),
+        cache: "no-store",
+        redirect: "error",
+      });
+      if (
+        !response.ok ||
+        !response.headers.get("content-type")?.startsWith("text/csv")
+      )
+        throw new Error();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = "ledgerflow-audit.csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button disabled={busy} onClick={() => void download()}>
+        {busy ? "Preparing history…" : "Download audit CSV"}
+      </button>
+      {failed && (
+        <p role="alert">
+          Audit export failed. Refresh your workspace and try again.
+        </p>
+      )}
+    </>
+  );
+}
 function Access({ session, id }: { session: Session; id?: string }) {
   const [items, setItems] = useState<Workspace[]>();
   const [error, setError] = useState("");
@@ -352,6 +394,9 @@ function Access({ session, id }: { session: Session; id?: string }) {
           <p>{items[0].roles?.join(", ")}</p>
           <h2>Permissions</h2>
           <p>{items[0].permissions?.join(", ")}</p>
+          {items[0].permissions?.includes("members.audit") && (
+            <AuditDownload id={id} token={session.access_token} />
+          )}
           <Suspense fallback={<p role="status">Loading procurement…</p>}>
             <Procurement
               key={"records" + id}

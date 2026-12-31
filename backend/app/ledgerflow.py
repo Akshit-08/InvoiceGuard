@@ -1,12 +1,13 @@
 """Dedicated LedgerFlow API. Do not mount the anonymous v1 application here."""
 
 import os
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 import sqlalchemy as sa
-from fastapi import Depends, FastAPI, Header, Request
+from fastapi import Depends, FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -14,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from backend.app.modules.documents import audit
 from backend.app.modules.documents.routes import document_router
 from backend.app.modules.documents.storage import Storage
 from backend.app.modules.identity.access import (
@@ -60,8 +62,26 @@ def create_app(
     with Session(engine) as db:
         check_runtime(db)
 
+    return _routes(engine, verifier, storage)
+
+
+def _routes(engine: sa.Engine, verifier: TokenVerifier, storage: Storage | None) -> FastAPI:
     app = FastAPI(title="LedgerFlow", version="2.0")
     prefix = "/api/v2/orgs/{org_id}"
+
+    @app.middleware("http")
+    async def trace(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        ident = uuid4()
+        token = audit.request_id.set(ident)
+        try:
+            response = await call_next(request)
+            response.headers["X-Request-ID"] = str(ident)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        finally:
+            audit.request_id.reset(token)
 
     @app.exception_handler(StarletteHTTPException)
     def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
@@ -101,6 +121,16 @@ def create_app(
         raise failure(401, "UNAUTHENTICATED", "A valid user token is required")
 
     Actor = Annotated[UUID, Depends(authenticate)]
+
+    @app.get(
+        prefix + "/audit.csv",
+        response_class=Response,
+        responses={200: {"content": {"text/csv": {"schema": {"type": "string"}}}}},
+    )
+    def audit_export(org_id: UUID, actor: Actor) -> Response:
+        with Session(engine) as db, db.begin():
+            authorize(db, org_id, actor, "members.audit")
+            return audit.export(db, org_id)
 
     @app.get("/api/v2/me/workspaces")
     def workspaces(actor: Actor) -> list[dict[str, Any]]:

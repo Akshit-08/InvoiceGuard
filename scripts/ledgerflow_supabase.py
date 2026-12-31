@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import time
 from getpass import getpass
 from pathlib import Path
 from uuid import UUID
@@ -52,7 +53,7 @@ def migrate(owner: sa.URL) -> None:
     previous = os.environ.get("LEDGERFLOW_MIGRATION_URL")
     os.environ["LEDGERFLOW_MIGRATION_URL"] = owner.render_as_string(hide_password=False)
     try:
-        command.upgrade(Config("alembic.ini"), "0005_procurement")
+        command.upgrade(Config("alembic.ini"), "0006_document_audit")
     finally:
         if previous is None:
             os.environ.pop("LEDGERFLOW_MIGRATION_URL", None)
@@ -68,12 +69,13 @@ def upgrade(owner: sa.URL) -> None:
             "0003_workspaces",
             "0004_documents",
             "0005_procurement",
+            "0006_document_audit",
         ):
             raise RuntimeError("Expected LF-004A setup first")
     migrate(owner)
     with engine.begin() as conn:
         grant_runtime(conn, ROLE)
-    print("Procurement schema ready (0005_procurement).")
+    print("Audit schema ready (0006_document_audit).")
 
 
 def provision(owner: sa.URL) -> None:
@@ -104,6 +106,37 @@ def provision(owner: sa.URL) -> None:
     )
     create_app(engine=sa.create_engine(runtime, hide_parameters=True))
     print("Runtime RLS checks passed.")
+
+
+def setup_cleanup(owner: sa.URL) -> None:
+    password = getpass("Choose a NEW lf_cleanup password (save privately): ")
+    if len(password) < 20 or password == owner.password or password != getpass("Repeat it: "):
+        raise ValueError("Use a distinct matching password of at least 20 characters")
+    with sa.create_engine(owner, hide_parameters=True).begin() as conn:
+        if (
+            conn.scalar(sa.text("SELECT version_num FROM ledgerflow.alembic_version"))
+            != "0006_document_audit"
+        ):
+            raise RuntimeError("Upgrade the database before enabling cleanup")
+        if conn.scalar(sa.text("SELECT EXISTS(SELECT FROM pg_roles WHERE rolname='lf_cleanup')")):
+            raise RuntimeError("Existing maintenance login found. Review its grants separately.")
+        pg = conn.connection.driver_connection.pgconn
+        verifier = pg.encrypt_password(password.encode(), b"lf_cleanup", b"scram-sha-256")
+        stmt = sql.SQL("CREATE ROLE lf_cleanup LOGIN NOINHERIT PASSWORD {}").format(
+            sql.Literal(verifier.decode())
+        )
+        conn.exec_driver_sql(stmt.as_string())
+        grant_cleanup(conn)
+    print("Restricted maintenance login created.")
+
+
+def grant_cleanup(conn: sa.Connection) -> None:
+    conn.exec_driver_sql("GRANT USAGE ON SCHEMA ledgerflow TO lf_cleanup")
+    conn.exec_driver_sql("GRANT EXECUTE ON FUNCTION ledgerflow.my_roles() TO lf_cleanup")
+    conn.exec_driver_sql(
+        "GRANT SELECT (organization_id,id,creator,expires_at,job_id,cleaned), UPDATE (cleaned) ON ledgerflow.documents TO lf_cleanup"
+    )
+    conn.exec_driver_sql("GRANT INSERT ON ledgerflow.document_events TO lf_cleanup")
 
 
 def enroll(owner: sa.URL) -> None:
@@ -172,6 +205,8 @@ def main() -> None:
             "serve",
             "serve-storage",
             "cleanup",
+            "setup-cleanup",
+            "cleanup-watch",
         ],
     )
     action = parser.parse_args().action
@@ -190,11 +225,25 @@ def main() -> None:
         return
     host = config.get("host") or input("Session pooler hostname only: ").strip()
     storage = None
-    if action in ("serve-storage", "cleanup"):
+    if action in ("serve-storage", "cleanup", "cleanup-watch"):
         storage = Supabase(ref, getpass("Storage secret (sb_secret_...): "))
         storage.check()
         print("Private bucket configuration verified.")
-    if action in ("setup", "upgrade", "enroll", "cleanup"):
+    if action == "cleanup-watch" and storage:
+        if input(f"Type {ref} to remove expired, unfinished uploads hourly: ").strip() != ref:
+            return
+        login = database_url(ref, host, "lf_cleanup", getpass("lf_cleanup password: "))
+        engine = sa.create_engine(login, hide_parameters=True, poolclass=sa.pool.NullPool)
+        while True:
+            try:
+                storage.check()
+                print("Abandoned uploads cleared:", cleanup(engine, storage), flush=True)
+            except (sa.exc.SQLAlchemyError, httpx.HTTPError):
+                print(
+                    "Cleanup failed. Check connectivity and grants. Retrying next hour.", flush=True
+                )
+            time.sleep(3600)
+    if action in ("setup", "upgrade", "enroll", "cleanup", "setup-cleanup"):
         if input(f"Type {ref} to confirm development database changes: ").strip() != ref:
             return
         owner = database_url(ref, host, "postgres", getpass("Supabase database password: "))
@@ -204,7 +253,9 @@ def main() -> None:
                 cleanup(sa.create_engine(owner, hide_parameters=True), storage),
             )
             return
-        {"setup": provision, "upgrade": upgrade, "enroll": enroll}[action](owner)
+        {"setup": provision, "upgrade": upgrade, "enroll": enroll, "setup-cleanup": setup_cleanup}[
+            action
+        ](owner)
         return
     url = database_url(ref, host, ROLE, getpass("lf_runtime password: "))
     engine = sa.create_engine(

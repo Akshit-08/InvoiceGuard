@@ -2,6 +2,7 @@
 
 import sqlalchemy as sa
 
+from .audit import record
 from .models import Document
 from .storage import Storage
 
@@ -18,12 +19,16 @@ def cleanup(engine: sa.Engine, storage: Storage) -> int:
             .order_by(Document.expires_at)
             .limit(100)
         ).all()
+    count = 0
     for org, doc in expired:
         storage.delete(f"{org}/{doc}")
         with engine.begin() as conn:
-            conn.execute(
+            updated = conn.execute(
                 sa.update(Document)
-                .filter_by(organization_id=org, id=doc, job_id=None)
+                .filter_by(organization_id=org, id=doc, job_id=None, cleaned=False)
                 .values(cleaned=True)
             )
-    return len(expired)
+            if updated.rowcount:
+                record(conn, org, doc, None, "cleanup")
+                count += 1
+    return count

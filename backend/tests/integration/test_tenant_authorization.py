@@ -281,7 +281,17 @@ def test_private_storage(
     assert result.status_code == 202, result.text
     assert result.json()["job_id"] and client.post(finalize, headers=admin).json() == result.json()
     assert client.get(api, headers=admin).json() == [result.json()]
-    assert client.get(download, headers=headers(AUDITOR)).content == data
+    fetched = client.get(download, headers=headers(AUDITOR))
+    assert fetched.content == data
+    trail = client.get(A + "/audit.csv", headers=headers(AUDITOR))
+    assert trail.status_code == 200
+    assert fetched.headers["X-Request-ID"] in trail.text
+    for event in ["reserved", "verified", "download_authorized"]:
+        assert trail.text.count("document." + event) == 1
+    assert "example.png" not in trail.text
+    assert client.get(A + "/audit.csv", headers=headers(BOB)).status_code == 404
+    assert client.get(A + "/audit.csv", headers=headers(BOTH)).status_code == 403
+    assert doc not in client.get(B + "/audit.csv", headers=headers(BOB)).text
     assert client.get(download).status_code == 401
     assert client.get(download, headers=headers(BOB)).status_code == 404
     assert client.get(download.replace(A, B), headers=headers(BOB)).status_code == 404
@@ -319,7 +329,25 @@ def test_invalid_and_expired_document(
     assert client.post(api, json=body, headers=admin).status_code == 410
     assert client.get(api, headers=admin).json()[0]["state"] == "expired"
 
-    assert cleanup(fresh_database, Filesystem(tmp_path)) == 1
+    from scripts.ledgerflow_supabase import grant_cleanup
+
+    with fresh_database.begin() as conn:
+        conn.exec_driver_sql("CREATE ROLE lf_cleanup NOLOGIN NOINHERIT")
+    try:
+        with fresh_database.begin() as conn:
+            grant_cleanup(conn)
+        worker = fresh_database.execution_options()
+
+        @sa.event.listens_for(worker, "begin")
+        def as_maintenance(conn: sa.Connection) -> None:
+            conn.exec_driver_sql("SET LOCAL ROLE lf_cleanup")
+
+        assert cleanup(worker, Filesystem(tmp_path)) == 1
+    finally:
+        with fresh_database.begin() as conn:
+            conn.exec_driver_sql("DROP OWNED BY lf_cleanup")
+            conn.exec_driver_sql("DROP ROLE lf_cleanup")
+    assert "document.cleanup" in client.get(A + "/audit.csv", headers=admin).text
     assert not (tmp_path / key).exists()
     assert cleanup(fresh_database, Filesystem(tmp_path)) == 0
 
@@ -431,6 +459,9 @@ def test_procurement_flow(client: TestClient, runtime: sa.Engine) -> None:
     assert client.post(budget, headers=headers(finance), json=allocation).status_code == 201
     assert client.post(budget, headers=headers(finance), json=allocation).status_code == 409
     data = client.get(A + "/procurement", headers=headers(AUDITOR)).json()
+    exported = client.get(A + "/audit.csv", headers=headers(AUDITOR))
+    assert "orders.approve" in exported.text and "budgets.allocate" in exported.text
+    assert "Office Supplies" not in exported.text
     assert data["allocations"][0]["amount"] == "100000.00"
     assert len(data["receipts"]) == 3
     assert data["orders"][0]["lines"][0]["net_accepted"] == "9.000000"

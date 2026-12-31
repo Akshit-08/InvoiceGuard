@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.modules.identity.authorization import authorize, failure
 
+from .audit import record
 from .models import Document
 from .storage import LIMIT, Storage, Unavailable
 
@@ -148,6 +149,8 @@ def document_router(
                     **body.model_dump(),
                 )
                 db.add(doc)
+                db.flush()
+                record(db, org_id, doc.id, actor, "reserved")
         with provider(store) as storage:
             return describe(doc) | {"upload_url": storage.grant(doc.object_key)}
 
@@ -187,13 +190,17 @@ def document_router(
                 if row.expires_at <= datetime.now(UTC):
                     raise failure(410, "EXPIRED", "Start a new upload")
                 row.job_id = uuid4()
+                db.flush()
+                record(db, org_id, row.id, actor, "verified")
             return describe(row)
 
     @router.get("/documents/{document_id}/download")
     def download(org_id: UUID, actor: Actor, document_id: UUID) -> Response:
         doc = lookup(org_id, actor, document_id, False)
         data = read(doc)
-        lookup(org_id, actor, document_id, False)
+        with Session(engine) as db, db.begin():
+            authorize(db, org_id, actor, "documents.read")
+            record(db, org_id, document_id, actor, "download_authorized")
         return Response(
             data,
             media_type=doc.mime,

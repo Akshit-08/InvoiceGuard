@@ -6,6 +6,7 @@ import sqlalchemy as sa
 from alembic import context
 
 from backend.app.core.ledgerflow_db import SCHEMA, LedgerFlowBase, migration_url
+from backend.app.modules.documents.audit import history  # noqa: F401
 from backend.app.modules.documents.models import Document  # noqa: F401
 from backend.app.modules.identity import models  # noqa: F401  (register metadata)
 from backend.app.modules.procurement import schema_v1  # noqa: F401
