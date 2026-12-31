@@ -193,9 +193,11 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
   policy.actor = "other";
   await dialog.getByText("Refresh policies").click();
   for (const action of ["Mark reviewed", "Publish rule"]) {
+    const submit = dialog.getByRole("button", { name: action, exact: true });
+    await expect(submit).toBeEnabled();
     await dialog.getByRole("checkbox").check();
     await dialog.getByLabel("Reason").fill("Clause checked");
-    await dialog.getByText(action).click();
+    await submit.click();
   }
   await expect(dialog.getByText("Create next version")).toBeVisible();
   await dialog.getByText("Find the applicable rule").click();
@@ -210,9 +212,9 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
   await expect(dialog.getByLabel("Effective from")).toHaveValue("");
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 375, height: 812 });
-  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
-    true,
-  );
+  await expect
+    .poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBe(0);
   await page.setViewportSize(desktop);
   await dialog.getByText("Cancel").click();
   await dialog.getByText("Close", { exact: true }).click();

@@ -37,7 +37,7 @@ jobs:
       - name: Exercise workspace flows with simulated services
         if: runner.os == 'Linux'
         working-directory: tools/ledgerflow-checks
-        run: npx --no-install playwright test --reporter=list
+        run: npx --no-install playwright test --reporter=list,github
 
   ledgerflow-migrations:
     name: LedgerFlow PostgreSQL rehearsal
