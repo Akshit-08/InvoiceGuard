@@ -327,3 +327,76 @@ form [role="alert"] {
   top: 0;
   background: #f4faf7;
 }
+
+.policies dialog {
+  width: min(840px, 94vw);
+  max-height: 90dvh;
+  border: 1px solid #cbded6;
+  border-radius: 20px;
+  color: inherit;
+  padding: clamp(16px, 4vw, 34px);
+  overscroll-behavior: contain;
+  box-shadow: 0 24px 90px #0c382c29;
+}
+.policies dialog::backdrop {
+  background: #112d2a88;
+}
+.policies dialog h3 {
+  margin: 4px 0 16px;
+  font-size: 20px;
+  letter-spacing: -0.5px;
+}
+.policies dialog p {
+  margin: 8px 0 14px;
+}
+.policies .policy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.policies .policy-fields {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.policies textarea {
+  font: inherit;
+  padding: 12px;
+  resize: vertical;
+  color: inherit;
+  border-radius: 9px;
+  border: 1px solid #c8d4cf;
+  width: 100%;
+}
+.policies input {
+  padding: 12px;
+  min-width: 0;
+}
+.policies small {
+  justify-self: start;
+}
+.policies blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 3px solid #98bdb0;
+  white-space: pre-wrap;
+}
+.policies .policy-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.policies dialog fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+.policies [role="alert"] {
+  color: #9a391a;
+  background: #fff1e7;
+  padding: 12px;
+  border-radius: 10px;
+}
+@media (max-width: 640px) {
+  .policies .policy-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

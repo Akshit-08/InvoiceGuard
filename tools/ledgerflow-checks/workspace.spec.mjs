@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-test("CSV import, upload, approval and restricted audit download with simulated services", async ({
+test("Policy editing, CSV import, upload, approval and restricted audit download with simulated services", async ({
   page,
   baseURL,
 }) => {
@@ -22,11 +22,15 @@ test("CSV import, upload, approval and restricted audit download with simulated 
   let uploaded = false,
     queued = false,
     approved = false;
+  let policy;
   const workspace = {
     id: org,
     name: "Atlas Demo",
     roles: ["admin", "manager"],
     permissions: [
+      "policies.read",
+      "policies.draft",
+      "policies.publish",
       "orders.approve",
       "orders.submit",
       "documents.upload",
@@ -68,6 +72,38 @@ test("CSV import, upload, approval and restricted audit download with simulated 
     expect(request.headers().authorization).toBe("Bearer fixture");
     if (path.endsWith("/me/workspaces")) return json([workspace]);
     if (path === api) return json(workspace);
+    if (path === api + "/policies") {
+      if (request.method() === "GET") return json(policy ? [policy] : []);
+      const { rule } = request.postDataJSON();
+      expect(rule).toMatchObject({
+        threshold: "2.00",
+        operator: ">",
+        metric: "price_increase_pct",
+        priority: 10,
+        department: null,
+        category: null,
+        date_basis: "confirmed_invoice_date",
+      });
+      policy = {
+        id: "version",
+        actor: user.id,
+        version: 1,
+        status: "draft",
+        rule,
+        history: [],
+        source_hash: "example",
+        valid_until: null,
+      };
+      return json(policy);
+    }
+    if (
+      path === api + "/policies/version/review" ||
+      path === api + "/policies/version/publish"
+    ) {
+      policy.status = path.endsWith("/review") ? "reviewed" : "published";
+      return json(policy);
+    }
+    if (path === api + "/policies/resolve") return json(policy);
     if (path === api + "/procurement")
       return json({
         vendors: [],
@@ -136,6 +172,50 @@ test("CSV import, upload, approval and restricted audit download with simulated 
   await page.locator("[name=password]").fill("fixture-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByText("Atlas Demo").click();
+  await page.getByText("Open policies").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("New draft").click();
+  for (const [label, value] of Object.entries({
+    "Rule title": "Price review",
+    Threshold: "2.00",
+    "Effective from": "2027-01-01",
+    "Source document": "Atlas procurement",
+    Section: "4.2",
+    "Source excerpt": "Review above 2%.",
+    Reason: "First version",
+  })) {
+    await dialog.getByLabel(label, { exact: true }).fill(value);
+  }
+  await dialog.getByText("Save draft").click();
+  await expect(dialog.getByText("Withdraw draft")).toBeVisible();
+  await expect(dialog.getByText("Mark reviewed")).toHaveCount(0);
+  // Simulate a different author's draft in the finance head's queue.
+  policy.actor = "other";
+  await dialog.getByText("Refresh policies").click();
+  for (const action of ["Mark reviewed", "Publish rule"]) {
+    await dialog.getByRole("checkbox").check();
+    await dialog.getByLabel("Reason").fill("Clause checked");
+    await dialog.getByText(action).click();
+  }
+  await expect(dialog.getByText("Create next version")).toBeVisible();
+  await dialog.getByText("Find the applicable rule").click();
+  await dialog.getByLabel("Confirmed invoice date").fill("2027-01-15");
+  await dialog.getByText("Check applicable rule").click();
+  await expect(
+    dialog.getByText("Price review \u00b7 v1", { exact: true }),
+  ).toBeVisible();
+  await dialog.getByText("Create next version").click();
+  await expect(dialog.getByLabel("Threshold")).toHaveValue("2.00");
+  await expect(dialog.getByLabel("Measure")).toBeDisabled();
+  await expect(dialog.getByLabel("Effective from")).toHaveValue("");
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.setViewportSize(desktop);
+  await dialog.getByText("Cancel").click();
+  await dialog.getByText("Close", { exact: true }).click();
   await page.getByRole("button", { name: /Approve PO-101/ }).click();
   await expect(page.getByText("approved", { exact: true })).toBeVisible();
   await page.getByText("Import CSV", { exact: true }).click();

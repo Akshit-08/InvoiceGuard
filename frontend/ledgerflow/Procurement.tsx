@@ -194,14 +194,18 @@ export function Procurement({
                   Authentication before granting access.
                 </small>
                 {field("id", "Supabase user UUID")}
-                {["buyer", "manager", "receiving", "finance_head"].map(
-                  (role) => (
-                    <label className="choice" key={role}>
-                      <input type="checkbox" name="roles" value={role} />
-                      {role.replace("_", " ")}
-                    </label>
-                  ),
-                )}
+                {[
+                  "buyer",
+                  "manager",
+                  "receiving",
+                  "finance_head",
+                  "accountant",
+                ].map((role) => (
+                  <label className="choice" key={role}>
+                    <input type="checkbox" name="roles" value={role} />
+                    {role.replace("_", " ")}
+                  </label>
+                ))}
                 {field("reason", "Reason for access")}
                 <button className="primary" disabled={busy}>
                   Grant selected roles
