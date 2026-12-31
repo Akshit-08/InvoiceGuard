@@ -1,0 +1,289 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  font:
+    15px "Inter Variable",
+    system-ui,
+    sans-serif;
+  color: #172e2d;
+  background: #f3f6f3;
+  --green: #086452;
+}
+body,
+h1,
+p {
+  margin: 0;
+}
+main {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  background: radial-gradient(ellipse at 50% 60%, #d9ebe280, transparent 65%);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28px 5%;
+}
+a,
+button {
+  color: var(--green);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.brand,
+.text,
+.workspace,
+.primary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.brand {
+  letter-spacing: -1px;
+  font-size: 23px;
+  color: #153632;
+}
+.brand svg {
+  color: var(--green);
+}
+section {
+  margin: 25px auto;
+  width: min(440px, 92vw);
+  padding: clamp(22px, 5vw, 42px);
+  border-radius: 22px;
+  border: 1px solid #dbe6e0;
+  box-shadow: 0 18px 60px #1042310c;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.tag,
+h2 {
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.7px;
+}
+h1 {
+  font-size: 31px;
+  letter-spacing: -1.2px;
+  margin: 10px 0;
+}
+p,
+footer,
+.alternate,
+small {
+  color: #536866;
+  font-size: 14px;
+  line-height: 1.6;
+}
+p {
+  margin-bottom: 24px;
+}
+form,
+label {
+  display: grid;
+  gap: 18px;
+}
+label {
+  font-size: 14px;
+  font-weight: 550;
+  gap: 8px;
+}
+.field {
+  position: relative;
+}
+input {
+  width: 100%;
+  padding: 13px 42px 13px 14px;
+  border: 1px solid #c8d4cf;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  background: white;
+}
+:focus-visible {
+  outline: 3px solid #46af94;
+  outline-offset: 2px;
+}
+/* Edge adds its own reveal control alongside the custom toggle. */
+.field input::-ms-reveal {
+  display: none;
+}
+.eye {
+  position: absolute;
+  right: 14px;
+  top: 13px;
+  color: #607874;
+}
+.forgot,
+small {
+  font-size: 13px;
+  justify-self: end;
+  margin-top: -7px;
+}
+.primary {
+  background: var(--green);
+  color: white;
+  border-radius: 10px;
+  justify-content: center;
+  padding: 14px;
+  margin-top: 6px;
+}
+.primary:hover {
+  background: #084b40;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.alternate,
+footer {
+  text-align: center;
+}
+.alternate:not(:empty) {
+  margin-top: 24px;
+  border-top: 1px solid #e6eeeb;
+  padding-top: 23px;
+}
+footer {
+  font-size: 12px;
+  padding: 24px;
+}
+.workspace {
+  padding: 17px 14px;
+  border: 1px solid #dae6e0;
+  border-radius: 10px;
+  margin: 10px 0;
+}
+.workspace:hover {
+  background: #f4faf7;
+}
+.workspace svg:last-child {
+  margin-left: auto;
+}
+[role="alert"] {
+  color: #972e28;
+  background: #fff3ef;
+  border-radius: 8px;
+  padding: 12px;
+}
+form [role="alert"] {
+  margin: 0;
+}
+
+.documents,
+.document {
+  border-top: 1px solid #dae6e0;
+  margin-top: 18px;
+  padding-top: 16px;
+}
+.documents input {
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 10px;
+}
+.documents label {
+  min-width: 0;
+}
+.documents p {
+  margin: 12px 0;
+}
+.document {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.document strong {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.procurement {
+  margin-top: 20px;
+  border-top: 1px solid #dae6e0;
+  padding-top: 15px;
+}
+.procurement .record-heading,
+.procurement .choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.procurement .record-heading {
+  justify-content: space-between;
+}
+.procurement .choice input {
+  width: auto;
+  accent-color: var(--green);
+}
+.procurement summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--green);
+  padding: 13px 0;
+}
+.procurement details {
+  border-bottom: 1px solid #dae6e0;
+}
+.procurement form,
+.procurement fieldset {
+  padding: 12px 0 16px;
+  gap: 12px;
+  min-width: 0;
+}
+.procurement fieldset {
+  display: grid;
+  border: 0;
+  border-top: 1px solid #dae6e0;
+}
+.procurement select {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #c8d4cf;
+  border-radius: 9px;
+  background: white;
+  color: inherit;
+  padding: 12px;
+}
+.procurement label {
+  min-width: 0;
+}
+.procurement article {
+  background: #f4faf7;
+  padding: 15px;
+  margin: 12px 0;
+  border-radius: 12px;
+  line-height: 1.65;
+  font-size: 14px;
+}
+.procurement article span {
+  font-weight: 600;
+  color: var(--green);
+  text-transform: capitalize;
+}
+.procurement .po-line {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #dae6e0;
+}
+.procurement h2 {
+  margin: 18px 0 12px;
+}
+.procurement p:empty {
+  margin: 0;
+}
