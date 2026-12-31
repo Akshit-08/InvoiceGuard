@@ -2,7 +2,7 @@
 
 ## LF-007 · CSV import and data mapping
 
-Buyers can map vendor and purchase order columns, review normalized values, correct row errors and confirm a whole batch once. Imported orders remain submitted for separate manager approval. Migration 0007_import_batches binds each preview to the buyer, workspace, file and mapping. The operator confirmed the hosted upgrade and all five smoke tests. See the [upgrade guide and sample CSVs](docs/LF-007_CSV_IMPORT.md).
+Buyers can map vendor and purchase order columns, review normalized values, correct row errors and confirm a whole batch once. Imported orders remain submitted for separate manager approval. Migration 0007_import_batches binds each preview to the buyer, workspace, file and mapping. The operator confirmed the hosted upgrade and all five smoke tests. Generated API types retain LF line endings on Windows for consistent CI checks. See the [upgrade guide and sample CSVs](docs/LF-007_CSV_IMPORT.md).
 
 ## LedgerFlow foundation checks
 
