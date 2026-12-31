@@ -1,0 +1,41 @@
+"""Grant LF-004 access to a separately provisioned, unprivileged login."""
+
+import argparse
+
+import sqlalchemy as sa
+from psycopg import sql
+
+from backend.app.core.ledgerflow_db import migration_url
+
+
+def grant_runtime(conn: sa.Connection, role: str) -> None:
+    restricted = conn.scalar(
+        sa.text("""
+        SELECT rolcanlogin AND NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole)
+          AND NOT pg_has_role(rolname, current_user, 'MEMBER')
+        FROM pg_roles WHERE rolname=:role
+    """),
+        {"role": role},
+    )
+    if not restricted:
+        raise ValueError(
+            "Provide an existing dedicated non-owner login with no elevated privileges"
+        )
+    for privileges in (
+        "USAGE ON SCHEMA ledgerflow",
+        "SELECT, INSERT ON ledgerflow.vendors, ledgerflow.po_revisions, ledgerflow.po_lines, ledgerflow.po_approvals, ledgerflow.receipt_lines, ledgerflow.budget_entries, ledgerflow.procurement_events",
+        "SELECT, INSERT (organization_id,id,creator,request_key,name,mime,size,digest,expires_at,job_id), UPDATE (job_id) ON ledgerflow.documents",
+        "SELECT ON ledgerflow.organizations, ledgerflow.memberships, ledgerflow.membership_events",
+        "INSERT, UPDATE (roles, active, revision) ON ledgerflow.memberships",
+        "EXECUTE ON FUNCTION ledgerflow.my_roles()",
+        "EXECUTE ON FUNCTION ledgerflow.my_workspaces()",
+    ):
+        statement = sql.SQL("GRANT {} TO {}").format(sql.SQL(privileges), sql.Identifier(role))
+        conn.exec_driver_sql(statement.as_string())
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("role")
+    with sa.create_engine(migration_url()).begin() as connection:
+        grant_runtime(connection, parser.parse_args().role)

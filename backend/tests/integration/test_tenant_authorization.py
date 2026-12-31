@@ -1,0 +1,503 @@
+"""Signed offline identities and actual PostgreSQL policies, with one pooled connection."""
+
+import hashlib
+import io
+import json
+import secrets
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import jwt
+import pytest
+import sqlalchemy as sa
+from alembic import command
+from alembic.config import Config
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi.testclient import TestClient
+from PIL import Image
+from sqlalchemy.orm import Session
+
+from backend.app.ledgerflow import create_app
+from backend.app.modules.documents.cleanup import cleanup
+from backend.app.modules.documents.models import Document
+from backend.app.modules.documents.storage import Filesystem
+from backend.app.modules.identity.access import TokenVerifier, bind_context
+from backend.app.modules.identity.models import Membership, Organization
+from scripts.bootstrap_ledgerflow_org import bootstrap
+from scripts.grant_ledgerflow_runtime import grant_runtime
+
+ISSUER = "https://fixture.invalid/auth/v1"
+PRIVATE = ec.generate_private_key(ec.SECP256R1())
+ATLAS, BIRCH, ALICE, BOB, BOTH, AUDITOR = (uuid4() for _ in range(6))
+A, B = (f"/api/v2/orgs/{org}" for org in (ATLAS, BIRCH))
+
+
+def headers(user: UUID, **extra: object) -> dict[str, str]:
+    payload = {
+        "sub": str(user),
+        "iss": ISSUER,
+        "exp": int(time.time()) + 600,
+        "role": "authenticated",
+        "aud": "authenticated",
+    }
+    token = jwt.encode(payload | extra, PRIVATE, algorithm="ES256", headers={"kid": "fixture"})
+    return {"Authorization": f"Bearer {token}", "Idempotency-Key": str(uuid4())}
+
+
+@pytest.fixture
+def runtime(fresh_database: sa.Engine) -> Iterator[sa.Engine]:
+    command.upgrade(Config(str(Path(__file__).resolve().parents[3] / "alembic.ini")), "head")
+    login = "lf_test_" + uuid4().hex
+    password = secrets.token_hex(24)
+    with fresh_database.begin() as conn:
+        conn.exec_driver_sql(f"CREATE ROLE {login} LOGIN PASSWORD '{password}'")
+        grant_runtime(conn, login)
+        for org, name in [(ATLAS, "Atlas"), (BIRCH, "Birch")]:
+            conn.execute(sa.insert(Organization).values(id=org, name=name))
+        for org, user, role in [
+            (ATLAS, ALICE, "admin"),
+            (BIRCH, BOB, "admin"),
+            (ATLAS, BOTH, "buyer"),
+            (BIRCH, BOTH, "manager"),
+            (ATLAS, AUDITOR, "auditor"),
+        ]:
+            conn.execute(
+                sa.text(
+                    "SELECT set_config('lf.actor',:actor,true),set_config('lf.request_key',:key,true),set_config('lf.reason','bootstrap',true)"
+                ),
+                {"actor": str(user), "key": str(uuid4())},
+            )
+            conn.execute(
+                sa.insert(Membership).values(organization_id=org, user_id=user, roles=[role])
+            )
+    engine = sa.create_engine(
+        fresh_database.url.set(username=login, password=password), pool_size=1, max_overflow=0
+    )
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+        with fresh_database.begin() as conn:
+            conn.exec_driver_sql(f"DROP OWNED BY {login}")
+            conn.exec_driver_sql(f"DROP ROLE {login}")
+
+
+@pytest.fixture
+def client(
+    tmp_path: Path, runtime: sa.Engine, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
+    verifier = TokenVerifier(ISSUER)
+    public = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(PRIVATE.public_key()))
+    monkeypatch.setattr(
+        verifier.jwks,
+        "fetch_data",
+        lambda: {"keys": [public | {"kid": "fixture", "alg": "ES256", "use": "sig"}]},
+    )
+    with TestClient(create_app(runtime, verifier, Filesystem(tmp_path))) as test_client:
+        yield test_client
+
+
+def test_bootstrap_and_protected_rollback(
+    runtime: sa.Engine, fresh_database: sa.Engine, client: TestClient
+) -> None:
+    with fresh_database.begin() as conn:
+        org = bootstrap(conn, "First workspace", ALICE, BOB)
+    url = f"/api/v2/orgs/{org}"
+    assert client.get(url, headers=headers(ALICE)).json()["roles"] == ["admin"]
+    assert client.get(url, headers=headers(BOB)).status_code == 404
+    history = client.get(url + "/membership-events", headers=headers(ALICE)).json()
+    assert history[0]["actor_id"] == str(BOB)
+    cfg = Config(str(Path(__file__).resolve().parents[3] / "alembic.ini"))
+    with pytest.raises(sa.exc.DBAPIError, match="Refusing to drop nonempty membership history"):
+        command.downgrade(cfg, "0001_organizations")
+    assert client.get(url, headers=headers(ALICE)).status_code == 200
+
+
+def test_real_rls_and_pool_cleanup(runtime: sa.Engine, fresh_database: sa.Engine) -> None:
+    with pytest.raises(RuntimeError, match="restricted"):
+        create_app(fresh_database, TokenVerifier(ISSUER))
+    for org, user, expected in [
+        (ATLAS, ALICE, ["Atlas"]),
+        (BIRCH, ALICE, []),
+        (BIRCH, BOB, ["Birch"]),
+    ]:
+        with Session(runtime) as db, db.begin():
+            assert list(db.scalars(sa.select(Organization.name))) == []
+            assert list(db.scalars(sa.select(Membership.user_id))) == []
+            bind_context(db, org, user)
+            assert list(db.scalars(sa.select(Organization.name))) == expected
+            assert (
+                db.execute(
+                    sa.update(Membership)
+                    .where(Membership.organization_id != org)
+                    .values(active=False)
+                ).rowcount
+                == 0
+            )
+    with pytest.raises(sa.exc.ProgrammingError), Session(runtime) as db, db.begin():
+        bind_context(db, ATLAS, ALICE)
+        db.execute(
+            sa.insert(Membership).values(organization_id=BIRCH, user_id=uuid4(), roles=["admin"])
+        )
+    with Session(runtime) as db, db.begin():
+        assert list(db.scalars(sa.select(Organization.name))) == []
+        bind_context(db, ATLAS, BOTH)
+        assert db.execute(sa.update(Membership).values(roles=["admin"])).rowcount == 0
+    with pytest.raises(sa.exc.ProgrammingError), runtime.begin() as conn:
+        conn.exec_driver_sql("DELETE FROM ledgerflow.membership_events")
+
+
+def test_tokens_and_workspace_scoping(client: TestClient) -> None:
+    forged = jwt.encode(
+        {
+            "sub": str(ALICE),
+            "iss": ISSUER,
+            "aud": "authenticated",
+            "exp": int(time.time()) + 600,
+            "role": "authenticated",
+        },
+        ec.generate_private_key(ec.SECP256R1()),
+        algorithm="ES256",
+        headers={"kid": "fixture"},
+    )
+    for auth in [
+        {},
+        {"Authorization": "Bearer invalid"},
+        {"Authorization": "Bearer " + forged},
+        headers(ALICE, iss="wrong"),
+        headers(ALICE, aud="other"),
+        headers(ALICE, exp=10),
+        headers(ALICE, role="service_role"),
+        headers(ALICE, is_anonymous=True),
+        headers(ALICE, sub="invalid"),
+    ]:
+        result = client.get(A, headers=auth)
+        assert result.status_code == 401 and result.json()["error"]["code"] == "UNAUTHENTICATED"
+    assert client.get(A, headers=headers(BOB)).status_code == 404
+    assert client.get(B + "/members", headers=headers(ALICE)).status_code == 404
+    assert client.get(A + "/members", headers=headers(BOTH, roles=["admin"])).status_code == 403
+    assert client.get(A + "/members", headers=headers(AUDITOR)).status_code == 403
+    assert client.get(A + "/membership-events", headers=headers(AUDITOR)).status_code == 200
+    assert client.get(A, headers=headers(BOTH)).json()["permissions"] == ["orders.submit"]
+    assert client.get(B, headers=headers(BOTH)).json()["permissions"] == [
+        "approvals.ordinary",
+        "orders.approve",
+    ]
+    assert "approvals.ordinary" not in client.get(A, headers=headers(ALICE)).json()["permissions"]
+    assert client.get("/api/v1/invoices", headers=headers(ALICE)).status_code == 404
+
+
+def test_grant_revoke_replay_and_identity(client: TestClient) -> None:
+    target = uuid4()
+    url = f"{A}/members/{target}"
+    admin = headers(ALICE)
+    user = headers(target)
+    change = {
+        "active": True,
+        "roles": ["buyer", "accountant"],
+        "expected_revision": 0,
+        "reason": "onboarding",
+    }
+    assert client.put(url, json=change | {"actor_id": str(BOB)}, headers=admin).status_code == 422
+    assert client.put(url, json=change, headers=headers(BOTH)).status_code == 403
+    assert client.put(f"{A}/members/{ALICE}", json=change, headers=admin).status_code == 403
+    assert client.put(f"{B}/members/{target}", json=change, headers=admin).status_code == 404
+    assert client.get(A, headers=user).status_code == 404
+    result = client.put(url, json=change, headers=admin)
+    assert result.status_code == 200 and result.json()["revision"] == 1
+    assert client.put(url, json=change, headers=admin).json() == result.json()
+    assert client.put(url, json=change | {"reason": "changed"}, headers=admin).status_code == 409
+    assert client.put(url, json=change, headers=headers(ALICE)).status_code == 409
+    assert client.get(A, headers=user).status_code == 200
+    assert client.get(B, headers=user).status_code == 404
+    revoke = change | {"active": False, "expected_revision": 1, "reason": "offboarding"}
+    assert client.put(url, json=revoke, headers=headers(ALICE)).status_code == 200
+    assert client.get(A, headers=user).status_code == 404
+    assert client.put(url, json=change, headers=admin).json() == result.json()
+    assert client.get(A, headers=user).status_code == 404
+    assert client.get("/api/v2/me/workspaces", headers=user).json() == []
+    history = client.get(A + "/membership-events", headers=admin).json()
+    events = [e for e in history if e["user_id"] == str(target)]
+    assert len(events) == 2
+    assert {event["actor_id"] for event in events} == {str(ALICE)}
+    assert not any(
+        e["user_id"] == str(target)
+        for e in client.get(B + "/membership-events", headers=headers(BOB)).json()
+    )
+
+
+def test_discovery(client: TestClient, runtime: sa.Engine) -> None:
+    path = "/api/v2/me/workspaces"
+    atlas = {"id": str(ATLAS), "name": "Atlas"}
+    birch = {"id": str(BIRCH), "name": "Birch"}
+    assert client.get(path).status_code == 401
+    for actor, expected in [
+        (BOTH, [atlas, birch]),
+        (ALICE, [atlas]),
+        (BOB, [birch]),
+        (uuid4(), []),
+    ]:
+        assert client.get(path + "?actor=" + str(BOTH), headers=headers(actor)).json() == expected
+    with runtime.connect() as conn:
+        assert conn.execute(sa.text("SELECT * FROM ledgerflow.my_workspaces()")).all() == []
+
+
+def test_private_storage(
+    client: TestClient, tmp_path: Path, runtime: sa.Engine, fresh_database: sa.Engine
+) -> None:
+    buffer = io.BytesIO()
+    Image.new("RGB", (5, 5)).save(buffer, "PNG")
+    data = buffer.getvalue()
+    api = A + "/documents"
+    admin = headers(ALICE)
+    body = {
+        "name": "example.png",
+        "mime": "image/png",
+        "digest": hashlib.sha256(data).hexdigest(),
+        "size": len(data),
+    }
+    assert client.post(api, json=body, headers=headers(AUDITOR)).status_code == 403
+    assert (
+        client.post(api, json=body | {"name": "../example.png"}, headers=admin).status_code == 422
+    )
+    assert client.post(api, json=body | {"size": 10000001}, headers=admin).status_code == 422
+    res = client.post(api, json=body, headers=admin)
+    assert res.status_code == 201, res.text
+    doc = res.json()["id"]
+    assert client.post(api, json=body, headers=admin).json()["id"] == doc
+    assert client.post(api, json=body | {"name": "other.png"}, headers=admin).status_code == 409
+    url = api + "/" + doc
+    finalize = url + "/finalize"
+    download = url + "/download"
+    assert client.post(finalize, headers=admin).status_code == 409
+    store = Filesystem(tmp_path)
+    key = f"{ATLAS}/{doc}"
+    store.put(key, data)
+    assert client.get(download, headers=admin).status_code == 404
+    assert client.post(finalize, headers=headers(BOB)).status_code == 404
+    result = client.post(finalize, headers=admin)
+    assert result.status_code == 202, result.text
+    assert result.json()["job_id"] and client.post(finalize, headers=admin).json() == result.json()
+    assert client.get(api, headers=admin).json() == [result.json()]
+    assert client.get(download, headers=headers(AUDITOR)).content == data
+    assert client.get(download).status_code == 401
+    assert client.get(download, headers=headers(BOB)).status_code == 404
+    assert client.get(download.replace(A, B), headers=headers(BOB)).status_code == 404
+    with Session(runtime) as db:
+        assert not db.scalar(sa.select(Document))
+        bind_context(db, BIRCH, BOB)
+        assert not db.scalar(sa.select(Document))
+    (tmp_path / key).write_bytes(b"x" * len(data))
+    assert client.get(download, headers=admin).status_code == 409
+    cfg = Config(str(Path(__file__).resolve().parents[3] / "alembic.ini"))
+    with pytest.raises(sa.exc.DBAPIError, match="nonempty document history"):
+        command.downgrade(cfg, "0003_workspaces")
+
+
+def test_invalid_and_expired_document(
+    client: TestClient, tmp_path: Path, fresh_database: sa.Engine
+) -> None:
+    data = b"not a real pdf"
+    admin = headers(ALICE)
+    body = {
+        "name": "bad.pdf",
+        "mime": "application/pdf",
+        "digest": hashlib.sha256(data).hexdigest(),
+        "size": len(data),
+    }
+    api = A + "/documents"
+    doc = client.post(api, json=body, headers=admin).json()["id"]
+    key = f"{ATLAS}/{doc}"
+    Filesystem(tmp_path).put(key, data)
+    url = api + "/" + doc + "/finalize"
+    assert client.post(url, headers=admin).status_code == 422
+    with fresh_database.begin() as conn:
+        conn.execute(sa.text("UPDATE ledgerflow.documents SET expires_at=now()-interval '4 hours'"))
+    assert client.post(url, headers=admin).status_code == 410
+    assert client.post(api, json=body, headers=admin).status_code == 410
+    assert client.get(api, headers=admin).json()[0]["state"] == "expired"
+
+    assert cleanup(fresh_database, Filesystem(tmp_path)) == 1
+    assert not (tmp_path / key).exists()
+    assert cleanup(fresh_database, Filesystem(tmp_path)) == 0
+
+
+def grant_demo_roles(client: TestClient, user: UUID, roles: list[str]) -> None:
+    change = {"roles": roles, "active": True, "expected_revision": 0, "reason": "LF-006 test"}
+    assert client.put(f"{A}/members/{user}", json=change, headers=headers(ALICE)).status_code == 200
+
+
+def test_procurement_flow(client: TestClient, runtime: sa.Engine) -> None:
+    from backend.app.modules.procurement.schema_v1 import events, orders
+
+    manager, receiver, finance, buyer = (uuid4() for _ in range(4))
+    grant_demo_roles(client, buyer, ["buyer", "manager"])
+    grant_demo_roles(client, manager, ["manager"])
+    grant_demo_roles(client, receiver, ["receiving"])
+    grant_demo_roles(client, finance, ["finance_head"])
+    fixture = json.loads(
+        (Path(__file__).resolve().parents[3] / "data/samples/ledgerflow/records.json").read_text()
+    )
+    po = fixture["order"]
+    vendor = {"code": po["vendor"], "name": fixture["vendor"]["name"]}
+    assert client.post(A + "/vendors", headers=headers(ALICE), json=vendor).status_code == 403
+    vendor_id = client.post(A + "/vendors", headers=headers(buyer), json=vendor).json()["id"]
+    line = {k: str(po[k]) for k in ("sku", "unit", "quantity", "description", "unit_price")}
+    scope = {"department": po["department"], "category": po["category"]}
+    body = scope | {
+        "vendor_id": vendor_id,
+        "number": po["id"],
+        "expected_revision": 0,
+        "lines": [line, line | {"sku": "TABLE"}],
+    }
+    path = A + "/purchase-orders"
+    key = headers(buyer)
+    assert (
+        client.post(
+            path, headers=key, json=body | {"lines": [line, line | {"quantity": "0"}]}
+        ).status_code
+        == 422
+    )
+    result = client.post(path, headers=key, json=body)
+    assert result.status_code == 201, result.text
+    assert client.post(path, headers=key, json=body).json() == result.json()
+    assert client.post(path, headers=key, json=body | {"number": "PO-102"}).status_code == 409
+    assert client.post(path, headers=headers(buyer), json=body).status_code == 409
+    old = result.json()["id"]
+    result = client.post(path, headers=headers(buyer), json=body | {"expected_revision": 1})
+    order = result.json()["id"]
+    approval = path + "/" + order + "/approve"
+    assert (
+        client.post(
+            path + "/" + old + "/approve", headers=headers(manager), json={"expected_revision": 1}
+        ).status_code
+        == 409
+    )
+    rev = {"expected_revision": 2}
+    assert (
+        client.post(approval, headers=headers(manager), json={"expected_revision": 1}).status_code
+        == 409
+    )
+    for user in [buyer, ALICE, AUDITOR]:
+        assert client.post(approval, headers=headers(user), json=rev).status_code == 403
+    receive = A + "/receipts"
+    grn = rev | {
+        "order_id": order,
+        "line_id": result.json()["line_ids"][0],
+        "kind": "accept",
+        "number": "GRN-98",
+        "quantity": "8",
+        "received_on": "2027-01-05",
+    }
+    assert client.post(receive, headers=headers(receiver), json=grn).status_code == 409
+    assert client.post(approval, headers=headers(manager), json=rev).status_code == 200
+    assert client.post(path, headers=headers(buyer), json=body | rev).status_code == 409
+    assert (
+        client.post(receive, headers=headers(receiver), json=grn).json()["net_accepted"]
+        == "8.000000"
+    )
+    assert client.post(receive, headers=headers(receiver), json=grn).status_code == 409
+    second = grn | {"number": "GRN-99", "received_on": "2027-01-08"}
+    assert client.post(receive, headers=headers(receiver), json=second).status_code == 409
+    assert (
+        client.post(receive, headers=headers(receiver), json=second | {"quantity": "2"}).json()[
+            "net_accepted"
+        ]
+        == "10.000000"
+    )
+    ret = second | {"kind": "return", "number": "RTN-1", "quantity": "11"}
+    assert client.post(receive, headers=headers(receiver), json=ret).status_code == 409
+    assert (
+        client.post(receive, headers=headers(receiver), json=ret | {"quantity": "1"}).json()[
+            "net_accepted"
+        ]
+        == "9.000000"
+    )
+    allocation = scope | {
+        "amount": fixture["budget"]["allocated"],
+        "period": "2027-01",
+        "reference": "FIN-1",
+    }
+    budget = A + "/budgets/entries"
+    assert client.post(budget, headers=headers(buyer), json=allocation).status_code == 403
+    assert (
+        client.post(
+            budget, headers=headers(finance), json=allocation | {"amount": "1.001"}
+        ).status_code
+        == 422
+    )
+    assert client.post(budget, headers=headers(finance), json=allocation).status_code == 201
+    assert client.post(budget, headers=headers(finance), json=allocation).status_code == 409
+    data = client.get(A + "/procurement", headers=headers(AUDITOR)).json()
+    assert data["allocations"][0]["amount"] == "100000.00"
+    assert len(data["receipts"]) == 3
+    assert data["orders"][0]["lines"][0]["net_accepted"] == "9.000000"
+    assert data["orders"][0]["lines"][1]["net_accepted"] is None
+    assert data["orders"][0]["approval"]["actor"] == str(manager)
+    assert data["orders"][1]["status"] == "superseded"
+    assert client.get(A + "/procurement", headers=headers(BOB)).status_code == 404
+    assert client.get(B + "/procurement", headers=headers(BOB)).json()["orders"] == []
+    with Session(runtime) as db:
+        assert not db.scalar(sa.select(orders))
+        bind_context(db, BIRCH, BOB)
+        assert not db.scalar(sa.select(orders))
+        bind_context(db, ATLAS, AUDITOR)
+        assert len(db.execute(sa.select(events)).all()) == 8
+    with pytest.raises(sa.exc.DBAPIError, match="nonempty procurement"):
+        command.downgrade(Config("alembic.ini"), "0004_documents")
+
+
+def test_procurement_tenant_keys_and_revocation(client: TestClient) -> None:
+    buyer = uuid4()
+    grant_demo_roles(client, buyer, ["buyer"])
+    change = {"roles": ["buyer"], "active": True, "expected_revision": 0, "reason": "Demo buyer"}
+    assert client.put(f"{B}/members/{buyer}", headers=headers(BOB), json=change).status_code == 200
+    key = headers(buyer)
+    body = {"code": "V-07", "name": "Office Supplies"}
+    first = client.post(A + "/vendors", headers=key, json=body).json()
+    other = client.post(B + "/vendors", headers=key, json=body).json()
+    assert first["id"] != other["id"]
+    order = {
+        "number": "PO-101",
+        "expected_revision": 0,
+        "department": "Operations",
+        "category": "Furniture",
+        "vendor_id": first["id"],
+        "lines": [
+            {
+                "sku": "CHAIR-1",
+                "description": "Chair",
+                "unit": "each",
+                "quantity": "1",
+                "unit_price": "123456789012.9999",
+            }
+        ],
+    }
+    assert (
+        client.post(B + "/purchase-orders", headers=headers(buyer), json=order).status_code == 404
+    )
+    for path, vendor in [(A, first), (B, other)]:
+        assert (
+            client.post(
+                path + "/purchase-orders",
+                headers=headers(buyer),
+                json=order | {"vendor_id": vendor["id"]},
+            ).status_code
+            == 201
+        )
+        data = client.get(path + "/procurement", headers=key).json()
+        assert len(data["orders"]) == 1
+        assert data["orders"][0]["vendor_id"] == vendor["id"]
+        assert data["orders"][0]["lines"][0]["unit_price"] == "123456789012.9999"
+    assert (
+        client.put(
+            f"{A}/members/{buyer}",
+            headers=headers(ALICE),
+            json=change | {"active": False, "expected_revision": 1},
+        ).status_code
+        == 200
+    )
+    assert client.post(A + "/vendors", headers=key, json=body).status_code == 404
+    assert client.get(B + "/procurement", headers=key).status_code == 200

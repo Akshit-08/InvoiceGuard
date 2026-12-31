@@ -1,0 +1,19 @@
+name: ledgerflow
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: lf_admin
+      POSTGRES_PASSWORD: ${LEDGERFLOW_POSTGRES_PASSWORD:?Set a local database password}
+      POSTGRES_DB: ledgerflow_dev
+    ports:
+      - "127.0.0.1:${LEDGERFLOW_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - ledgerflow_pg17:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lf_admin -d ledgerflow_dev"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  ledgerflow_pg17:

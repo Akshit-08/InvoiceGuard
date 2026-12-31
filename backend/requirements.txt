@@ -1,8 +1,6 @@
 # Core InvoiceGuard Dependencies
-fastapi>=0.110.0,<1.0.0
+-r requirements-identity.txt
 uvicorn[standard]>=0.28.0,<1.0.0
-sqlalchemy>=2.0.28,<3.0.0
-pydantic>=2.6.4,<3.0.0
 pydantic-settings>=2.2.1,<3.0.0
 python-multipart>=0.0.9
 sse-starlette>=2.0.0,<3.0.0

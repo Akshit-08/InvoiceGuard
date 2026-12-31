@@ -1,0 +1,227 @@
+"""Opt-in LF-004A development setup. Run from the repository root."""
+
+import argparse
+import json
+import os
+import re
+from getpass import getpass
+from pathlib import Path
+from uuid import UUID
+
+import certifi
+import httpx
+import sqlalchemy as sa
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from psycopg import sql
+
+from backend.app.ledgerflow import create_app
+from backend.app.modules.documents.cleanup import cleanup
+from backend.app.modules.documents.storage import Supabase
+from backend.app.modules.identity.access import TokenVerifier
+from scripts.bootstrap_ledgerflow_org import bootstrap
+from scripts.grant_ledgerflow_runtime import grant_runtime
+
+CONFIG = Path(".venv/lf004a.json")
+ROLE = "lf_runtime"
+
+
+def database_url(ref: str, host: str, role: str, password: str) -> sa.URL:
+    if not re.fullmatch(r"[a-z0-9]{20}", ref) or not re.fullmatch(
+        r"[a-z0-9-]+\.pooler\.supabase\.com", host
+    ):
+        raise ValueError("Check project reference and session pooler host")
+    ca = CONFIG.with_name("supabase-ca.crt")
+    return sa.URL.create(
+        "postgresql+psycopg",
+        username=f"{role}.{ref}",
+        password=password,
+        host=host,
+        port=5432,
+        database="postgres",
+        query={
+            "sslmode": "verify-full",
+            "sslrootcert": str(ca.resolve()) if ca.is_file() else certifi.where(),
+            "connect_timeout": "10",
+        },
+    )
+
+
+def migrate(owner: sa.URL) -> None:
+    previous = os.environ.get("LEDGERFLOW_MIGRATION_URL")
+    os.environ["LEDGERFLOW_MIGRATION_URL"] = owner.render_as_string(hide_password=False)
+    try:
+        command.upgrade(Config("alembic.ini"), "0005_procurement")
+    finally:
+        if previous is None:
+            os.environ.pop("LEDGERFLOW_MIGRATION_URL", None)
+        else:
+            os.environ["LEDGERFLOW_MIGRATION_URL"] = previous
+
+
+def upgrade(owner: sa.URL) -> None:
+    engine = sa.create_engine(owner, poolclass=sa.pool.NullPool, hide_parameters=True)
+    with engine.connect() as conn:
+        if conn.scalar(sa.text("SELECT version_num FROM ledgerflow.alembic_version")) not in (
+            "0002_memberships",
+            "0003_workspaces",
+            "0004_documents",
+            "0005_procurement",
+        ):
+            raise RuntimeError("Expected LF-004A setup first")
+    migrate(owner)
+    with engine.begin() as conn:
+        grant_runtime(conn, ROLE)
+    print("Procurement schema ready (0005_procurement).")
+
+
+def provision(owner: sa.URL) -> None:
+    engine = sa.create_engine(owner, poolclass=sa.pool.NullPool, hide_parameters=True)
+    with engine.connect() as conn:
+        if conn.scalar(sa.text("SELECT current_user")) != "postgres":
+            raise RuntimeError("Unexpected migration login")
+        exists = conn.scalar(
+            sa.text("SELECT EXISTS(SELECT FROM pg_roles WHERE rolname='lf_runtime')")
+        )
+        if exists:
+            raise RuntimeError("Existing lf_runtime found. Check ownership before manual setup.")
+    password = getpass("Choose a NEW lf_runtime password (save in your password manager): ")
+    if len(password) < 20 or password == owner.password or password != getpass("Repeat it: "):
+        raise ValueError("Use a distinct matching password of at least 20 characters")
+    migrate(owner)
+    with engine.begin() as conn:
+        pg = conn.connection.driver_connection.pgconn
+        verifier = pg.encrypt_password(password.encode(), ROLE.encode(), b"scram-sha-256")
+        stmt = sql.SQL("CREATE ROLE lf_runtime LOGIN NOINHERIT PASSWORD {}").format(
+            sql.Literal(verifier.decode())
+        )
+        conn.exec_driver_sql(stmt.as_string())
+        grant_runtime(conn, ROLE)
+    print("Migration and grants committed. Checking restricted access...")
+    runtime = owner.set(
+        username=owner.username.replace("postgres.", "lf_runtime."), password=password
+    )
+    create_app(engine=sa.create_engine(runtime, hide_parameters=True))
+    print("Runtime RLS checks passed.")
+
+
+def enroll(owner: sa.URL) -> None:
+    admin = UUID(input("Confirmed Supabase user UUID acting as operator and first admin: ").strip())
+    with sa.create_engine(owner, hide_parameters=True).begin() as conn:
+        if not conn.scalar(
+            sa.text(
+                "SELECT EXISTS(SELECT FROM auth.users WHERE id=:id AND email_confirmed_at IS NOT NULL "
+                "AND NOT is_anonymous AND deleted_at IS NULL)"
+            ),
+            {"id": admin},
+        ):
+            raise ValueError("Confirmed user missing")
+        conn.execute(sa.text("LOCK TABLE ledgerflow.organizations IN SHARE ROW EXCLUSIVE MODE"))
+        if conn.scalar(sa.text("SELECT EXISTS(SELECT FROM ledgerflow.organizations)")):
+            raise RuntimeError("Already initialized. Use the existing organization.")
+        org = bootstrap(conn, "Atlas Demo", admin, admin)
+    print("Atlas Demo workspace ID:", org)
+
+
+def smoke(engine: sa.Engine, issuer: str, key: str) -> None:
+    org = UUID(input("Atlas Demo workspace ID: ").strip())
+    with TestClient(create_app(engine=engine)) as api:
+        path = f"/api/v2/orgs/{org}"
+        if api.get(path).status_code != 401:
+            raise RuntimeError("Expected 401 without a login")
+        for expected in (200, 404):
+            label = "Atlas admin" if expected == 200 else "unrelated second user"
+            email = input(f"Email for {label}: ").strip()
+            result = httpx.post(
+                issuer + "/token?grant_type=password",
+                headers={"apikey": key},
+                json={"email": email, "password": getpass("Test user password: ")},
+                timeout=15,
+            )
+            result.raise_for_status()
+            token = result.json()["access_token"]
+            headers = {"Authorization": f"Bearer {token}"}
+            try:
+                actor = TokenVerifier(issuer).verify(token)
+                response = api.get(path, headers=headers)
+                if response.status_code != expected:
+                    raise RuntimeError(f"Expected {expected}, got {response.status_code}")
+                if expected == 200 and (
+                    response.json()["user_id"] != str(actor)
+                    or "admin" not in response.json()["roles"]
+                ):
+                    raise RuntimeError("Unexpected admin identity")
+                print(label, expected, "OK")
+            finally:
+                httpx.post(
+                    issuer + "/logout?scope=local", headers={**headers, "apikey": key}
+                ).raise_for_status()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action",
+        choices=[
+            "check",
+            "setup",
+            "upgrade",
+            "enroll",
+            "smoke",
+            "serve",
+            "serve-storage",
+            "cleanup",
+        ],
+    )
+    action = parser.parse_args().action
+    config = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
+    ref, key = config["ref"], config["publishable_key"]
+    if not re.fullmatch(r"[a-z0-9]{20}", ref) or not key.startswith("sb_publishable_"):
+        raise ValueError("Check local public configuration")
+    issuer = f"https://{ref}.supabase.co/auth/v1"
+    os.environ["LEDGERFLOW_JWT_ISSUER"] = issuer
+    httpx.get(issuer + "/settings", headers={"apikey": key}, timeout=15).raise_for_status()
+    keys = TokenVerifier(issuer).jwks.get_signing_keys()
+    if not any(k.algorithm_name in {"ES256", "RS256"} for k in keys):
+        raise RuntimeError("No compatible signing key")
+    print("Publishable key accepted and compatible signing key found for", ref)
+    if action == "check":
+        return
+    host = config.get("host") or input("Session pooler hostname only: ").strip()
+    storage = None
+    if action in ("serve-storage", "cleanup"):
+        storage = Supabase(ref, getpass("Storage secret (sb_secret_...): "))
+        storage.check()
+        print("Private bucket configuration verified.")
+    if action in ("setup", "upgrade", "enroll", "cleanup"):
+        if input(f"Type {ref} to confirm development database changes: ").strip() != ref:
+            return
+        owner = database_url(ref, host, "postgres", getpass("Supabase database password: "))
+        if action == "cleanup" and storage:
+            print(
+                "Abandoned uploads cleared:",
+                cleanup(sa.create_engine(owner, hide_parameters=True), storage),
+            )
+            return
+        {"setup": provision, "upgrade": upgrade, "enroll": enroll}[action](owner)
+        return
+    url = database_url(ref, host, ROLE, getpass("lf_runtime password: "))
+    engine = sa.create_engine(
+        url, hide_parameters=True, pool_pre_ping=True, pool_size=1, max_overflow=0
+    )
+    if action == "smoke":
+        smoke(engine, issuer, key)
+    else:
+        import uvicorn
+
+        uvicorn.run(create_app(engine=engine, storage=storage), host="127.0.0.1", port=8001)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (sa.exc.SQLAlchemyError, httpx.HTTPError) as exc:
+        raise SystemExit(
+            f"{type(exc).__name__}: check connectivity, credentials and project settings"
+        ) from None

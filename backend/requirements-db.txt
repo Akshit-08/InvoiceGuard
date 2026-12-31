@@ -1,0 +1,4 @@
+# Lightweight tooling for schema management without OCR / ML.
+sqlalchemy>=2.0.28,<3.0.0
+alembic>=1.16,<2
+psycopg[binary]>=3.2,<4
