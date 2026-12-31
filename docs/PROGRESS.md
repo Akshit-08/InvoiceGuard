@@ -556,3 +556,11 @@ Added [private document setup](LF-005_STORAGE.md), direct uploads, workspace aut
 Added [procurement setup and demo](LF-006_PROCUREMENT.md), migration 0005_procurement, role-specific forms, independent order approval, goods movements, INR allocations and transactional replay history. Docker PostgreSQL passed all 147 backend tests in a disposable checkout, including duplicate keys, stale revisions, returns, cross-workspace references, revocation and rollback protection. All 23 frontend tests, strict build, LedgerFlow Oxlint and Ruff passed. Headless Chrome exercised six form actions using simulated responses. Hosted upgrade and multi-account verification remain pending, along with GitHub CI. CSV import, invoice reconciliation and budget consumption are separate follow-ups.
 
 **LF-006 closure.** The operator confirmed the hosted upgrade and successful tests A–E covering vendor registration, submission, independent approval, budget allocation and both partial deliveries.
+
+## Foundation review before LF-007
+
+The operator confirmed zero reviewer interviews and no known original upload backup. The [review](FOUNDATION_CHECKS.md) separates numbered checks from phase goals and includes a [reviewer guide](REVIEWER_INTERVIEWS.md). Snapshot and restore rehearsal verified repeated staging, amounts, hashes, membership history and restored schema upgrade. All 35 legacy rows stayed quarantined. Four had matching synthetic files, 31 were missing files and three legacy audit references were broken. No hosted data changed.
+
+Added document event history, scoped CSV export, opt-in maintenance, API contract comparison, generated order types, CI matrix and Playwright coverage. Local Docker run passed 154 backend tests. Windows frontend passed 23 tests, strict build, LedgerFlow lint and one Playwright scenario against simulated services. Ruff passed. The pushed LF-006 workflow succeeded. Follow-up hosted migration, real CSV verification, interview evidence and CI on this branch remain open. No maintenance service is running. No LF-007 implementation started.
+
+**Hosted verification.** The operator completed the upgrade and confirmed that the audit functionality works in the Supabase development workspace.

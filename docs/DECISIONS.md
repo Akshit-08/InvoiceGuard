@@ -148,3 +148,7 @@ Use a private bucket with server-generated paths and direct signed writes. Serve
 ## LF-006 | Independent procurement sources
 
 Keep immutable submitted revisions and reference the exact revision in a separate manager approval. Reject self-approval, stale approvals and changes after approval. Serialize writes at workspace level for the small demo. Only receiving staff can add accepted or returned quantities. Finance heads allocate monthly INR amounts from independent references. An initial allocation alone is insufficient evidence of available funds. The [demo guide](LF-006_PROCUREMENT.md) describes limits and role assignments.
+
+## Foundation review before LF-007
+
+Do not infer tenant ownership from recoverable file hashes. Preserve legacy data in a local snapshot and use isolated PostgreSQL staging for reconciliation only. Export minimized history for workspace admins and auditors. Record download authorization. Browser receipt cannot be inferred. Keep automated cleanup opt-in and separate from the runtime login. Test with synthetic services and preserve a separate manual hosted check. See [foundation review](FOUNDATION_CHECKS.md).

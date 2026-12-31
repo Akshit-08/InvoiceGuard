@@ -16,12 +16,12 @@ $py = ".\.venv\lf001\source\.venv\Scripts\python.exe"
 & $py -m scripts.ledgerflow_supabase serve-storage
 ```
 
-Upgrade asks for the project reference and database owner password. It preserves enrollment and applies migrations through 0005_procurement plus runtime grants. Stop on any error. Do not repeat setup or enroll. The storage server prompts for the secret key and then the restricted lf_runtime password. Supply the session pooler host if requested. The old serve command still supports sign-in and listing but leaves storage transfers disabled.
+Upgrade asks for the project reference and database owner password. It preserves enrollment and applies migrations through 0006_document_audit plus runtime grants. Stop on any error. Do not repeat setup or enroll. The storage server prompts for the secret key and then the restricted lf_runtime password. Supply the session pooler host if requested. The old serve command still supports sign-in and listing but leaves storage transfers disabled.
 
 4. In a second terminal from the same root run `npm run dev:ledgerflow --workspace frontend`. Open http://localhost:5174/login. As the Atlas admin open Atlas Demo → Private documents. Upload a small fictional file such as data/samples/01_clean_low.pdf. Expect Verified · queued. Refresh, download and compare the file. A queued ID records work for a later worker. No OCR runs here.
 5. Sign out and try the second account. Atlas must remain inaccessible. Never share bearer tokens, signed URLs or request logs. The local tests also attempt direct downloads with another organization's credentials.
 6. If the browser closes after transfer, select **Finish upload** within 15 minutes. If no bytes arrived, select the file again and start a new transfer. This retries the whole file. Invalid or expired uploads cannot be downloaded. Correct the file and submit again.
-7. Run `& $py -m scripts.ledgerflow_supabase cleanup` in the first terminal after stopping the server to remove abandoned files. This asks for privileged credentials and project confirmation. Only expired, never-finalized objects older than three hours past expiry qualify. Re-run if more than 100 qualify. No scheduled task has been installed. A deployment needs scheduled maintenance with a separate restricted maintenance identity.
+7. Run `& $py -m scripts.ledgerflow_supabase cleanup` in the first terminal after stopping the server to remove abandoned files. This asks for privileged credentials and project confirmation. Only expired, never-finalized objects older than three hours past expiry qualify. Re-run if more than 100 qualify. See [optional hourly cleanup](FOUNDATION_CHECKS.md#optional-cleanup-process) for restricted maintenance. No scheduled process is running by default.
 
 ## How it works
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## LedgerFlow foundation checks
+
+Added migration 0006_document_audit, restricted CSV history, request IDs, optional hourly cleanup, a local shadow import and restore drill, API schema checks, generated types and browser coverage. Updated the review notice. The operator verified the hosted audit workflow. See [hosted upgrade steps and limits](docs/FOUNDATION_CHECKS.md).
+
 ## LF-006 · Procurement records
 
 Added workspace forms for vendor registration, purchase order revisions, independent approval, goods receipts, returns, monthly INR allocations and new member enrollment. Migration 0005_procurement includes tenant policies and append-only event records. See [upgrade and demo](docs/LF-006_PROCUREMENT.md). The operator confirmed all five hosted procurement tests, from vendor registration through partial deliveries.
