@@ -2,6 +2,8 @@
 
 [LedgerFlow foundation checks, upgrade and outstanding work](docs/FOUNDATION_CHECKS.md)
 
+[LedgerFlow CSV import and sample files](docs/LF-007_CSV_IMPORT.md)
+
 [LedgerFlow procurement setup and demo](docs/LF-006_PROCUREMENT.md)
 
 [LedgerFlow private document setup and verification](docs/LF-005_STORAGE.md)

@@ -1,5 +1,9 @@
 # Changelog
 
+## LF-007 · CSV import and data mapping
+
+Buyers can map vendor and purchase order columns, review normalized values, correct row errors and confirm a whole batch once. Imported orders remain submitted for separate manager approval. Migration 0007_import_batches binds each preview to the buyer, workspace, file and mapping. The operator confirmed the hosted upgrade and all five smoke tests. See the [upgrade guide and sample CSVs](docs/LF-007_CSV_IMPORT.md).
+
 ## LedgerFlow foundation checks
 
 Added migration 0006_document_audit, restricted CSV history, request IDs, optional hourly cleanup, a local shadow import and restore drill, API schema checks, generated types and browser coverage. Updated the review notice. The operator verified the hosted audit workflow. See [hosted upgrade steps and limits](docs/FOUNDATION_CHECKS.md).
