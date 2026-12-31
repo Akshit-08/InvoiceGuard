@@ -209,6 +209,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/orgs/{org_id}/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Policies */
+        get: operations["policies_api_v2_orgs__org_id__policies_get"];
+        put?: never;
+        /** Draft */
+        post: operations["draft_api_v2_orgs__org_id__policies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/orgs/{org_id}/policies/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve */
+        post: operations["resolve_api_v2_orgs__org_id__policies_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/orgs/{org_id}/policies/{policy_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish */
+        post: operations["publish_api_v2_orgs__org_id__policies__policy_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/orgs/{org_id}/policies/{policy_id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transition */
+        post: operations["transition_api_v2_orgs__org_id__policies__policy_id___action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/orgs/{org_id}/procurement": {
         parameters: {
             query?: never;
@@ -333,6 +402,34 @@ export interface components {
             /** Roles */
             roles: components["schemas"]["Role"][];
         };
+        /** Draft */
+        Draft: {
+            /** Reason */
+            reason: string;
+            /** Replaces */
+            replaces?: string | null;
+            rule: components["schemas"]["Rule"];
+        };
+        /** Event */
+        Event: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "draft" | "review" | "publish" | "withdraw";
+            /**
+             * Actor
+             * Format: uuid
+             */
+            actor: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reason */
+            reason: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -375,6 +472,35 @@ export interface components {
              */
             vendor_id: string;
         };
+        /** Policy */
+        Policy: {
+            /**
+             * Actor
+             * Format: uuid
+             */
+            actor: string;
+            /** History */
+            history: components["schemas"]["Event"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Replaces */
+            replaces: string | null;
+            rule: components["schemas"]["Rule"];
+            /** Source Hash */
+            source_hash: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "reviewed" | "published" | "superseded" | "withdrawn";
+            /** Valid Until */
+            valid_until: string | null;
+            /** Version */
+            version: number;
+        };
         /** Preview */
         Preview: {
             /** Batch Id */
@@ -405,6 +531,11 @@ export interface components {
             rows: {
                 [key: string]: string;
             }[];
+        };
+        /** Reason */
+        Reason: {
+            /** Reason */
+            reason: string;
         };
         /** Receipt */
         Receipt: {
@@ -454,6 +585,78 @@ export interface components {
          * @enum {string}
          */
         Role: "admin" | "buyer" | "receiving" | "accountant" | "manager" | "finance_head" | "auditor";
+        /** Rule */
+        Rule: {
+            /** Category */
+            category?: string | null;
+            /**
+             * Currency
+             * @default INR
+             * @constant
+             */
+            currency: "INR";
+            /**
+             * Date Basis
+             * @default confirmed_invoice_date
+             * @constant
+             */
+            date_basis: "confirmed_invoice_date";
+            /** Department */
+            department?: string | null;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Effective Until */
+            effective_until?: string | null;
+            /** Excerpt */
+            excerpt: string;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "price_increase_pct" | "invoice_amount";
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: ">" | ">=";
+            /** Page */
+            page?: number | null;
+            /** Priority */
+            priority: number;
+            /**
+             * Route
+             * @enum {string}
+             */
+            route: "manager" | "finance_head";
+            /** Section */
+            section: string;
+            /** Source */
+            source: string;
+            /** Threshold */
+            threshold: string;
+            /** Title */
+            title: string;
+        };
+        /** Selection */
+        Selection: {
+            /** Category */
+            category?: string | null;
+            /** Department */
+            department?: string | null;
+            /**
+             * Invoice Date
+             * Format: date
+             */
+            invoice_date: string;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "price_increase_pct" | "invoice_amount";
+        };
         /** Source */
         Source: {
             /**
@@ -928,6 +1131,186 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    policies_api_v2_orgs__org_id__policies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    draft_api_v2_orgs__org_id__policies_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Draft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_api_v2_orgs__org_id__policies_resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Selection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_api_v2_orgs__org_id__policies__policy_id__publish_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                org_id: string;
+                policy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transition_api_v2_orgs__org_id__policies__policy_id___action__post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                org_id: string;
+                policy_id: string;
+                action: "review" | "withdraw";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
                 };
             };
             /** @description Validation Error */

@@ -53,7 +53,7 @@ def migrate(owner: sa.URL) -> None:
     previous = os.environ.get("LEDGERFLOW_MIGRATION_URL")
     os.environ["LEDGERFLOW_MIGRATION_URL"] = owner.render_as_string(hide_password=False)
     try:
-        command.upgrade(Config("alembic.ini"), "0007_import_batches")
+        command.upgrade(Config("alembic.ini"), "0008_policies")
     finally:
         if previous is None:
             os.environ.pop("LEDGERFLOW_MIGRATION_URL", None)
@@ -71,12 +71,13 @@ def upgrade(owner: sa.URL) -> None:
             "0005_procurement",
             "0006_document_audit",
             "0007_import_batches",
+            "0008_policies",
         ):
             raise RuntimeError("Expected LF-004A setup first")
     migrate(owner)
     with engine.begin() as conn:
         grant_runtime(conn, ROLE)
-    print("CSV import schema ready (0007_import_batches).")
+    print("Policy schema ready (0008_policies).")
 
 
 def provision(owner: sa.URL) -> None:
@@ -116,7 +117,7 @@ def setup_cleanup(owner: sa.URL) -> None:
     with sa.create_engine(owner, hide_parameters=True).begin() as conn:
         if (
             conn.scalar(sa.text("SELECT version_num FROM ledgerflow.alembic_version"))
-            != "0007_import_batches"
+            != "0008_policies"
         ):
             raise RuntimeError("Upgrade the database before enabling cleanup")
         if conn.scalar(sa.text("SELECT EXISTS(SELECT FROM pg_roles WHERE rolname='lf_cleanup')")):

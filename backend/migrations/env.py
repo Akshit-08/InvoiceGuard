@@ -9,6 +9,7 @@ from backend.app.core.ledgerflow_db import SCHEMA, LedgerFlowBase, migration_url
 from backend.app.modules.documents.audit import history  # noqa: F401
 from backend.app.modules.documents.models import Document  # noqa: F401
 from backend.app.modules.identity import models  # noqa: F401  (register metadata)
+from backend.app.modules.policies import schema_v1 as policy_schema  # noqa: F401
 from backend.app.modules.procurement import import_schema, schema_v1  # noqa: F401
 
 

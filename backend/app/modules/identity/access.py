@@ -26,12 +26,20 @@ GRANTS = {
     Role.ACCOUNTANT: {
         "documents.upload",
         "documents.read",
+        "policies.read",
+        "policies.draft",
         "invoices.correct",
         "invoices.reconcile",
     },
     Role.MANAGER: {"approvals.ordinary", "orders.approve"},
-    Role.FINANCE_HEAD: {"budgets.allocate", "policies.publish", "approvals.escalated"},
-    Role.AUDITOR: {"documents.read", "members.audit"},
+    Role.FINANCE_HEAD: {
+        "budgets.allocate",
+        "policies.read",
+        "policies.draft",
+        "policies.publish",
+        "approvals.escalated",
+    },
+    Role.AUDITOR: {"policies.read", "documents.read", "members.audit"},
 }
 
 

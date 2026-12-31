@@ -23,6 +23,7 @@ def grant_runtime(conn: sa.Connection, role: str) -> None:
         )
     for privileges in (
         "USAGE ON SCHEMA ledgerflow",
+        "SELECT, INSERT ON ledgerflow.policy_versions, ledgerflow.policy_events",
         "SELECT, INSERT ON ledgerflow.document_events",
         "SELECT, INSERT ON ledgerflow.import_batches, ledgerflow.vendors, ledgerflow.po_revisions, ledgerflow.po_lines, ledgerflow.po_approvals, ledgerflow.receipt_lines, ledgerflow.budget_entries, ledgerflow.procurement_events",
         "SELECT, INSERT (organization_id,id,creator,request_key,name,mime,size,digest,expires_at,job_id), UPDATE (job_id) ON ledgerflow.documents",

@@ -77,6 +77,9 @@ def export(db: Session, org: UUID) -> Response:
         coalesce(payload->>'target',result->>'id'),
         coalesce((result->>'revision')::int,(payload->'body'->>'expected_revision')::int,1),
         payload->>'type' FROM ledgerflow.procurement_events WHERE organization_id=:org
+    UNION ALL SELECT e.organization_id,e.created_at,e.request_key,e.actor::text,
+        'policy.'||e.action,e.policy_id::text,e.version,e.reason
+        FROM ledgerflow.policy_events e WHERE e.organization_id=:org
     ORDER BY created_at,request_id,actor
     """),
         {"org": org},

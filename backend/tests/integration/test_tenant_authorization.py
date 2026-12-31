@@ -794,3 +794,144 @@ def test_imported_chair_workspaces(client: TestClient) -> None:
         )
         for key in ("department", "category", "currency"):
             assert allocation[key] == order[key] == budget[key]
+
+
+def test_policy_lifecycle(client: TestClient, runtime: sa.Engine) -> None:
+    author, finance = uuid4(), uuid4()
+    grant_demo_roles(client, author, ["finance_head", "accountant"])
+    grant_demo_roles(client, finance, ["finance_head"])
+    path = A + "/policies"
+    rule = {
+        "title": "Chair price escalation",
+        "metric": "price_increase_pct",
+        "operator": ">",
+        "threshold": "2.00",
+        "route": "manager",
+        "priority": 10,
+        "effective_from": "2027-01-01",
+        "source": "atlas-policy.txt",
+        "section": "4.2",
+        "excerpt": "Unit price increases above 2% require manager review.",
+    }
+    reason = {"reason": "Compared against section 4.2"}
+    draft = {"rule": rule, **reason}
+    query = {"metric": rule["metric"], "invoice_date": "2027-01-31"}
+    assert client.post(path, headers=headers(ALICE), json=draft).status_code == 403
+    assert client.post(path, headers=headers(AUDITOR), json=draft).status_code == 403
+    assert client.get(path, headers=headers(BOTH)).status_code == 403
+    key = headers(author)
+    first = client.post(path, headers=key, json=draft)
+    assert first.status_code == 201, first.text
+    policy = first.json()
+    assert policy["source_hash"] == hashlib.sha256(rule["excerpt"].encode()).hexdigest()
+    assert client.post(path, headers=key, json=draft).json() == policy
+    assert client.post(path, headers=key, json=draft | {"reason": "Changed"}).status_code == 409
+    url = path + "/" + policy["id"]
+    assert client.post(url + "/publish", headers=headers(finance), json=reason).status_code == 409
+    assert client.post(url + "/review", headers=headers(author), json=reason).status_code == 403
+    assert (
+        client.post(url + "/review", headers=headers(finance), json=reason).json()["status"]
+        == "reviewed"
+    )
+    assert client.post(path + "/resolve", headers=headers(AUDITOR), json=query).status_code == 404
+    assert client.post(url + "/publish", headers=headers(author), json=reason).status_code == 403
+    competing = client.post(path, headers=headers(author), json=draft).json()
+    race = path + "/" + competing["id"]
+    assert client.post(race + "/review", headers=headers(finance), json=reason).status_code == 200
+    publish_key = headers(finance)
+    for _ in range(2):
+        result = client.post(url + "/publish", headers=publish_key, json=reason).json()
+        assert result["status"] == "published" and len(result["history"]) == 3
+    assert client.post(race + "/publish", headers=headers(finance), json=reason).status_code == 409
+    assert (
+        client.post(race + "/withdraw", headers=headers(author), json=reason).json()["status"]
+        == "withdrawn"
+    )
+    assert client.post(url + "/withdraw", headers=headers(author), json=reason).status_code == 409
+    assert client.post(path, headers=headers(author), json=draft).status_code == 409
+    replacement = draft | {
+        "rule": rule
+        | {"effective_from": "2027-02-01", "threshold": "3", "excerpt": "Review above 3%."},
+        "replaces": policy["id"],
+    }
+    second = client.post(path, headers=headers(author), json=replacement).json()
+    assert second["version"] == 2
+    for action in ("review", "publish"):
+        assert (
+            client.post(
+                path + "/" + second["id"] + "/" + action, headers=headers(finance), json=reason
+            ).status_code
+            == 200
+        )
+    original = client.post(path + "/resolve", headers=headers(AUDITOR), json=query).json()
+    assert original["rule"] == policy["rule"] and original["status"] == "superseded"
+    assert original["valid_until"] == "2027-01-31"
+    assert (
+        client.post(
+            path + "/resolve", headers=headers(author), json=query | {"invoice_date": "2027-02-01"}
+        ).json()["id"]
+        == second["id"]
+    )
+    for user in (AUDITOR, ALICE):
+        audit = client.get(A + "/audit.csv", headers=headers(user)).text
+        assert audit.count("policy.publish") == 2 and rule["excerpt"] not in audit
+    with Session(runtime) as db:
+        from backend.app.modules.policies.schema_v1 import versions
+
+        assert not db.scalar(sa.select(versions))
+        bind_context(db, ATLAS, finance)
+        with pytest.raises(sa.exc.DBAPIError):
+            db.execute(versions.delete())
+
+
+def test_policy_tenants(client: TestClient) -> None:
+    writer, finance = uuid4(), uuid4()
+    for person, role in ((writer, "accountant"), (finance, "finance_head")):
+        grant_demo_roles(client, person, [role])
+        change = {
+            "roles": [role],
+            "active": True,
+            "expected_revision": 0,
+            "reason": "Policy checks",
+        }
+        assert client.put(f"{B}/members/{person}", headers=headers(BOB), json=change).is_success
+    reason = {"reason": "Check source"}
+    key = headers(writer)
+    for org, pct in ((A, "2"), (B, "5")):
+        rule = {
+            "title": "Price escalation",
+            "metric": "price_increase_pct",
+            "operator": ">",
+            "threshold": pct,
+            "route": "manager",
+            "priority": 1,
+            "effective_from": "2027-01-01",
+            "source": "Purchases",
+            "section": "4.2",
+            "excerpt": f"Review above {pct}%.",
+        }
+        path = org + "/policies"
+        ident = client.post(path, headers=key, json={"rule": rule, **reason}).json()["id"]
+        other = B if org == A else A
+        assert (
+            client.post(
+                f"{other}/policies/{ident}/review", headers=headers(finance), json=reason
+            ).status_code
+            == 404
+        )
+        for action in ("review", "publish"):
+            assert client.post(
+                f"{path}/{ident}/{action}", headers=headers(finance), json=reason
+            ).is_success
+    for org, pct in ((A, "2"), (B, "5")):
+        [record] = client.get(org + "/policies", headers=key).json()
+        assert record["rule"]["threshold"] == pct
+    revoke = {
+        "roles": ["accountant"],
+        "active": False,
+        "expected_revision": 1,
+        "reason": "Permission revoked",
+    }
+    assert client.put(f"{A}/members/{writer}", headers=headers(ALICE), json=revoke).is_success
+    assert client.get(A + "/policies", headers=key).status_code == 404
+    assert client.get(B + "/policies", headers=key).status_code == 200
