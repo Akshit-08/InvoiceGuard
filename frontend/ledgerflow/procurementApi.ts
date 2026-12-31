@@ -1,3 +1,4 @@
+import type { components } from "./contracts";
 export type Line = {
   id: string;
   sku: string;
@@ -39,7 +40,10 @@ export type Records = {
     period: string;
   }[];
 };
-export function orderBody(data: FormData, count: number) {
+export function orderBody(
+  data: FormData,
+  count: number,
+): components["schemas"]["Order"] {
   const get = (name: string) => String(data.get(name) ?? "").trim();
   return {
     number: get("number"),

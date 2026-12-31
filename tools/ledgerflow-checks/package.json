@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "name": "ledgerflow-checks",
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

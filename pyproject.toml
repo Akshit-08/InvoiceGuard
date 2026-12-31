@@ -15,6 +15,7 @@ authors = [{ name = "Akshit Pratap Singh" }]
 line-length = 100
 target-version = "py310"
 exclude = [
+    "node_modules",
     ".git",
     ".venv",
     "__pycache__",
