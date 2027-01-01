@@ -68,9 +68,17 @@ export async function api(
   change?: { body: unknown; key: string },
   signal?: AbortSignal,
 ) {
-  const timeout = AbortSignal.timeout(20000);
+  const timeout = AbortSignal.timeout(
+    path.startsWith("/invoices/") ? 90000 : 20000,
+  );
   const response = await fetch(base + path, {
-    method: !change ? "GET" : path.startsWith("/members/") ? "PUT" : "POST",
+    method: !change
+      ? "GET"
+      : path.endsWith("/extraction")
+        ? "PATCH"
+        : path.startsWith("/members/")
+          ? "PUT"
+          : "POST",
     headers: {
       Authorization: "Bearer " + token,
       ...(change
@@ -85,7 +93,7 @@ export async function api(
   if (!response.ok) {
     const result = await response.json();
     throw new Error(
-      response.status === 422 && !path.startsWith("/imports/")
+      response.status === 422 && result.error?.code === "INVALID_REQUEST"
         ? "Check dates, codes, required fields and decimal places."
         : result.error?.message || "Could not save the record.",
     );

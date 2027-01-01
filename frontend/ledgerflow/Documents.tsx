@@ -93,7 +93,7 @@ export function Documents({
   async function finish(id: string) {
     setBusy("Verifying file…");
     await request("/" + id + "/finalize", "POST");
-    setDone("File verified and queued. Processing is not running yet.");
+    setDone("File verified. An accountant can now open it in Invoice review.");
     setFile(undefined);
     setKey("");
     setInputId((n) => n + 1);
@@ -209,7 +209,7 @@ export function Documents({
             <small>
               {Math.ceil(row.size / 1000)} KB ·{" "}
               {row.state === "queued"
-                ? "Verified · queued"
+                ? "Verified · ready for review"
                 : pending
                   ? "Pending until " +
                     new Date(row.expires_at).toLocaleTimeString()

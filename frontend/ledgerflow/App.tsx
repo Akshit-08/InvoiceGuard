@@ -24,6 +24,7 @@ import { lazy, Suspense } from "react";
 import { Documents } from "./Documents";
 import { loadWorkspace, type Workspace } from "./workspaces";
 
+const Review = lazy(() => import("./Review"));
 const Policies = lazy(async () => ({
   default: (await import("./Policies")).Policies,
 }));
@@ -399,6 +400,18 @@ function Access({ session, id }: { session: Session; id?: string }) {
           <p>{items[0].permissions?.join(", ")}</p>
           {items[0].permissions?.includes("members.audit") && (
             <AuditDownload id={id} token={session.access_token} />
+          )}
+          {items[0].roles?.some((role) =>
+            ["accountant", "auditor", "manager", "finance_head"].includes(role),
+          ) && (
+            <Suspense fallback={<p>Loading invoice review...</p>}>
+              <Review
+                key={id + session.user.id}
+                base={"/api/v2/orgs/" + id}
+                roles={items[0].roles}
+                token={session.access_token}
+              />
+            </Suspense>
           )}
           {items[0].permissions?.includes("policies.read") && (
             <Suspense fallback={<p role="status">Loading policies...</p>}>

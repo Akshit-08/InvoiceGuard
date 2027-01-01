@@ -22,11 +22,37 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
   let uploaded = false,
     queued = false,
     approved = false;
+  let revision = {
+    revision: 0,
+    status: "awaiting_data",
+    extraction: {
+      pages: 1,
+      line_count: 1,
+      fields: {
+        number: {
+          value: "INV-49",
+          raw: "INV-49",
+          page: 0,
+          source: "pdf",
+          conf: 0.95,
+          bbox: [0.7, 0.2, 0.9, 0.3],
+        },
+        po_number: {
+          value: "PO-101",
+          raw: "PO-101",
+          page: 0,
+          source: "pdf",
+          conf: 0.95,
+          bbox: [0.4, 0.3, 0.6, 0.4],
+        },
+      },
+    },
+  };
   let policy;
   const workspace = {
     id: org,
     name: "Atlas Demo",
-    roles: ["admin", "manager"],
+    roles: ["admin", "manager", "accountant"],
     permissions: [
       "policies.read",
       "policies.draft",
@@ -72,6 +98,68 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
     expect(request.headers().authorization).toBe("Bearer fixture");
     if (path.endsWith("/me/workspaces")) return json([workspace]);
     if (path === api) return json(workspace);
+    if (path === api + "/invoices")
+      return json([
+        {
+          id: "document",
+          name: entry.name,
+          updated: "2027-01-15",
+          status: revision.status,
+        },
+      ]);
+    if (path === api + "/invoices/document/page")
+      return route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOZcAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
+    if (path === api + "/invoices/document") return json(revision);
+    if (path === api + "/invoices/document/runs")
+      return json(revision.revision ? [revision] : []);
+    if (path === api + "/invoices/document/extraction") {
+      expect(request.method()).toBe("PATCH");
+      const { claim, expected_revision } = request.postDataJSON();
+      expect(expected_revision).toBe(0);
+      expect(claim).toMatchObject({
+        number: "INV-49",
+        vendor_code: "V-07",
+        po_number: "PO-101",
+        tax_basis: "excluded",
+        confirmed: true,
+      });
+      revision = {
+        ...revision,
+        revision: 1,
+        claim,
+        status: "matched",
+        actor: user.id,
+        action: "correct",
+        created_at: "2027-01-15",
+        result: {
+          route: "MANAGER_REVIEW",
+          role: "manager",
+          codes: ["PRICE_ABOVE_TOLERANCE"],
+          evidence: {},
+          lines: [],
+        },
+      };
+      return json(revision);
+    }
+    if (path === api + "/invoices/document/reconcile") {
+      expect(request.postDataJSON()).toMatchObject({
+        expected_revision: 1,
+        submit: true,
+      });
+      revision = {
+        ...revision,
+        revision: 2,
+        action: "submit",
+        status: "pending_approval",
+      };
+      return json(revision);
+    }
     if (path === api + "/policies") {
       if (request.method() === "GET") return json(policy ? [policy] : []);
       const { rule } = request.postDataJSON();
@@ -239,6 +327,42 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
   });
   await page.getByRole("button", { name: "Upload privately" }).click();
   await expect(page.getByText(entry.name)).toBeVisible();
+  await page.getByText("Open inbox").click();
+  const review = page.getByRole("dialog", { name: "Invoice review" });
+  await review.getByRole("button", { name: /example.pdf/ }).click();
+  await review.locator('[name="po_number"]').focus();
+  await expect(review.locator("mark")).toBeVisible();
+  for (const [key, value] of Object.entries({
+    invoice_date: "2027-01-15",
+    vendor_code: "V-07",
+    currency: "INR",
+    total: "52000",
+    "lines.0.sku": "CHAIR-1",
+    "lines.0.unit": "each",
+    "lines.0.quantity": "10",
+    "lines.0.unit_price": "5200",
+    "lines.0.amount": "52000",
+    "lines.0.description": "Office chair",
+    charges: "0",
+    discount: "0",
+    rounding: "0",
+    reason: "Verified fields",
+  })) {
+    await review.locator('[name="' + key + '"]').fill(value);
+  }
+  await review.getByLabel("GST basis").selectOption("excluded");
+  await review.getByRole("checkbox").check();
+  await review.getByText("Save fields and reconcile").click();
+  await expect(review.getByText("PRICE ABOVE TOLERANCE")).toBeVisible();
+  await review.getByLabel("Next step").selectOption("submit");
+  await review
+    .locator('form:has([name="action"]) [name="reason"]')
+    .fill("Submit verified claim");
+  await review.getByText("Confirm action").click();
+  await expect(
+    review.getByRole("heading", { name: /pending approval/ }),
+  ).toBeVisible();
+  await review.getByText("Close", { exact: true }).click();
   const pending = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download audit CSV" }).click();
   expect((await pending).suggestedFilename()).toBe("ledgerflow-audit.csv");

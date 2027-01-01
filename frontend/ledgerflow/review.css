@@ -1,0 +1,127 @@
+.rv dialog {
+  width: min(1220px, 96vw);
+  max-height: 94dvh;
+  border: 1px solid #bed6cc;
+  background: white;
+  color: #153632;
+  border-radius: 20px;
+  padding: clamp(15px, 3vw, 34px);
+  overscroll-behavior: contain;
+}
+.rv dialog::backdrop {
+  background: #112d2a99;
+}
+.rv fieldset,
+.rv form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rv .rv-layout,
+.rv-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.rv .rv-layout {
+  gap: 26px;
+}
+.rv-bar,
+.rv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.rv-row {
+  text-align: left;
+  background: #f3faf7;
+  padding: 16px;
+  border-radius: 12px;
+}
+.rv-row span,
+.rv-bar h3,
+.rv-issue b {
+  text-transform: capitalize;
+}
+.rv-row time {
+  font-weight: 400;
+  font-size: 13px;
+}
+.rv-page {
+  position: sticky;
+  top: 0;
+  padding: 12px;
+  background: #eef4f2;
+  border-radius: 12px;
+}
+.rv-paper {
+  position: relative;
+  max-width: min(100%, 51vh);
+  margin: 12px auto;
+}
+.rv-paper img {
+  display: block;
+  width: 100%;
+}
+.rv-paper mark {
+  position: absolute;
+  background: #ffcd0040;
+  outline: 2px solid #b36b00;
+  border-radius: 3px;
+}
+.rv dialog p {
+  margin: 7px 0 12px;
+}
+.rv .rv-issue,
+.rv [role="alert"] {
+  background: #fff3e1;
+  padding: 12px;
+  color: #794100;
+  border-radius: 8px;
+}
+.rv article {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rv label,
+.rv input,
+.rv-grid > * {
+  min-width: 0;
+}
+.rv input {
+  padding: 11px;
+}
+.rv .rv-cite {
+  font-size: 12px;
+  text-align: left;
+  text-decoration: underline;
+}
+.rv small {
+  justify-self: start;
+  margin: 0;
+}
+.rv h3 {
+  margin: 8px 0;
+}
+.rv .choice input {
+  flex-shrink: 0;
+}
+.rv .rv-findings article {
+  margin: 8px 0;
+}
+@media (max-width: 780px) {
+  .rv .rv-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rv-page {
+    position: static;
+  }
+  .rv-grid {
+    gap: 10px;
+  }
+  .rv .rv-cite {
+    font-size: 11px;
+  }
+}
