@@ -49,7 +49,7 @@ def headers(user: UUID, **extra: object) -> dict[str, str]:
 
 
 @pytest.fixture
-def runtime(fresh_database: sa.Engine) -> Iterator[sa.Engine]:
+def runtime(fresh_database: sa.Engine, request: pytest.FixtureRequest) -> Iterator[sa.Engine]:
     command.upgrade(Config(str(Path(__file__).resolve().parents[3] / "alembic.ini")), "head")
     login = "lf_test_" + uuid4().hex
     password = secrets.token_hex(24)
@@ -75,7 +75,9 @@ def runtime(fresh_database: sa.Engine) -> Iterator[sa.Engine]:
                 sa.insert(Membership).values(organization_id=org, user_id=user, roles=[role])
             )
     engine = sa.create_engine(
-        fresh_database.url.set(username=login, password=password), pool_size=1, max_overflow=0
+        fresh_database.url.set(username=login, password=password),
+        pool_size=getattr(request, "param", 1),
+        max_overflow=0,
     )
     try:
         yield engine
@@ -338,6 +340,11 @@ def test_invalid_and_expired_document(
     try:
         with fresh_database.begin() as conn:
             grant_cleanup(conn)
+            assert not conn.scalar(
+                sa.text(
+                    "SELECT has_table_privilege('lf_cleanup','ledgerflow.invoice_reviews','SELECT')"
+                )
+            )
         worker = fresh_database.execution_options()
 
         @sa.event.listens_for(worker, "begin")
@@ -935,3 +942,309 @@ def test_policy_tenants(client: TestClient) -> None:
     assert client.put(f"{A}/members/{writer}", headers=headers(ALICE), json=revoke).is_success
     assert client.get(A + "/policies", headers=key).status_code == 404
     assert client.get(B + "/policies", headers=key).status_code == 200
+
+
+@pytest.mark.parametrize("runtime", [2], indirect=True)
+def test_review_from_pdf(client: TestClient, tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    writer, manager, finance, receiver = (uuid4() for _ in range(4))
+    for person, roles in [
+        (writer, ["accountant", "manager"]),
+        (manager, ["manager"]),
+        (finance, ["finance_head"]),
+        (receiver, ["receiving"]),
+    ]:
+        grant_demo_roles(client, person, roles)
+
+    def post(actor: UUID, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        result = client.post(A + path, headers=headers(actor), json=body)
+        assert result.is_success, result.text
+        return result.json()
+
+    reason = {"reason": "Verified source evidence"}
+    vendor = post(BOTH, "/vendors", {"code": "V-07", "name": "Office Supplies"})
+    scope = {"department": "Operations", "category": "Furniture"}
+    po = post(
+        BOTH,
+        "/purchase-orders",
+        scope
+        | {
+            "vendor_id": vendor["id"],
+            "number": "PO-101",
+            "expected_revision": 0,
+            "lines": [
+                {
+                    "sku": "CHAIR-1",
+                    "description": "Office chair",
+                    "quantity": "10",
+                    "unit_price": "5000",
+                    "unit": "each",
+                }
+            ],
+        },
+    )
+    post(manager, "/purchase-orders/" + po["id"] + "/approve", {"expected_revision": 1})
+    movement = {
+        "order_id": po["id"],
+        "expected_revision": 1,
+        "line_id": po["line_ids"][0],
+        "received_on": "2027-01-05",
+        "kind": "accept",
+        "number": "GRN-98",
+        "quantity": "8",
+    }
+    post(receiver, "/receipts", movement)
+    post(
+        finance,
+        "/budgets/entries",
+        scope | {"amount": "100000", "period": "2027-01", "reference": "FIN-01"},
+    )
+    entry = {"order_id": po["id"], "period": "2027-01", **reason}
+    post(
+        finance, "/shadow-entries", entry | {"reference": "S1", "kind": "spend", "amount": "40000"}
+    )
+
+    def publish(threshold: str, start: str, previous: str | None = None) -> str:
+        rule = {
+            "title": "Price review",
+            "metric": "price_increase_pct",
+            "operator": ">",
+            "threshold": threshold,
+            "route": "manager",
+            "priority": 10,
+            "effective_from": start,
+            "source": "Policy",
+            "section": "4.2",
+            "excerpt": f"Review above {threshold}%.",
+        }
+        ident = post(writer, "/policies", reason | {"rule": rule, "replaces": previous})["id"]
+        for action in ("review", "publish"):
+            post(finance, f"/policies/{ident}/{action}", reason)
+        return ident
+
+    first = publish("2", "2027-01-01")
+    data = (
+        Path(__file__).resolve().parents[3] / "data/samples/ledgerflow/atlas-INV-49.pdf"
+    ).read_bytes()
+
+    def upload(name: str) -> str:
+        doc = post(
+            writer,
+            "/documents",
+            {
+                "name": name,
+                "size": len(data),
+                "mime": "application/pdf",
+                "digest": hashlib.sha256(data).hexdigest(),
+            },
+        )["id"]
+        Filesystem(tmp_path).put(f"{ATLAS}/{doc}", data)
+        post(writer, f"/documents/{doc}/finalize", {})
+        return doc
+
+    doc = upload("invoice.pdf")
+    path = f"/invoices/{doc}"
+    detail = client.get(A + path, headers=headers(writer)).json()
+    assert detail["extraction"]["fields"]["po_number"]["value"] == "PO-101"
+    assert client.get(A + path + "/page", headers=headers(writer)).content.startswith(b"\x89PNG")
+    assert client.get(B + path, headers=headers(BOB)).status_code == 403
+    assert client.get(A + path, headers=headers(manager)).status_code == 404
+    claim = {
+        "number": "INV-49",
+        "po_number": "PO-101",
+        "invoice_date": "2027-01-15",
+        "vendor_code": "V-07",
+        "currency": "INR",
+        "tax_basis": "excluded",
+        "charges": "0",
+        "discount": "0",
+        "rounding": "0",
+        "confirmed": True,
+        "lines": [
+            {
+                "sku": "CHAIR-1",
+                "description": "Office chair",
+                "unit": "each",
+                "quantity": "10",
+                "unit_price": "5200",
+                "amount": "52000",
+            }
+        ],
+        "total": "52000",
+    }
+
+    def correct(ident: str, bill: dict[str, Any]) -> dict[str, Any]:
+        res = client.patch(
+            A + f"/invoices/{ident}/extraction",
+            headers=headers(writer),
+            json=reason | {"claim": bill, "expected_revision": 0},
+        )
+        assert res.is_success, res.text
+        return res.json()
+
+    held = correct(doc, claim)
+    assert held["status"] == "held" and held["result"]["lines"][0]["gap"] == "12000.00"
+
+    def reconcile(rev: int, submit: bool = False) -> dict[str, Any]:
+        return post(
+            writer, path + "/reconcile", reason | {"expected_revision": rev, "submit": submit}
+        )
+
+    post(receiver, "/receipts", movement | {"quantity": "2", "number": "GRN-99"})
+    matched = reconcile(1)
+    assert matched["result"]["route"] == "MANAGER_REVIEW"
+    duplicate = upload("copy.pdf")
+    assert correct(duplicate, claim)["status"] == "matched"
+    assert matched["result"]["evidence"]["free"] == "60000.00"
+    assert reconcile(2, True)["status"] == "pending_approval"
+    clash = post(writer, f"/invoices/{duplicate}/reconcile", reason | {"expected_revision": 1})
+    assert "INVOICE_DUPLICATE" in clash["result"]["codes"]
+    decision = f"/approvals/{doc}/decisions"
+    body = reason | {"decision": "approve", "expected_revision": 3}
+    assert client.post(A + decision, headers=headers(writer), json=body).status_code == 403
+    assert client.get(A + path + "/page", headers=headers(manager)).status_code == 200
+    publish("5", "2027-01-15", first)
+    assert client.post(A + decision, headers=headers(manager), json=body).status_code == 409
+    revised = client.get(A + path, headers=headers(writer)).json()
+    assert revised["revision"] == 4 and revised["result"]["route"] == "ORDINARY_REVIEW"
+    reconcile(4, True)
+    post(receiver, "/receipts", movement | {"number": "RTN-1", "quantity": "2", "kind": "return"})
+    assert (
+        client.post(
+            A + decision, headers=headers(manager), json=body | {"expected_revision": 5}
+        ).status_code
+        == 409
+    )
+    assert client.get(A + path, headers=headers(writer)).json()["status"] == "held"
+    post(receiver, "/receipts", movement | {"number": "GRN-100", "quantity": "2"})
+    reconcile(6)
+    import pymupdf
+
+    with pymupdf.open(stream=data, filetype="pdf") as pdf:
+        page = pdf[0]
+        rect = page.search_for("INV-49")[0]
+        page.add_redact_annot(rect, text="INV-50", fontsize=10)
+        page.apply_redactions()
+        data = pdf.tobytes()
+
+    other = upload("second.pdf")
+    assert correct(other, claim | {"number": "INV-50"})["status"] == "matched"
+
+    def submit(args: tuple[str, int]) -> int:
+        target, revision = args
+        return client.post(
+            A + target + "/reconcile",
+            headers=headers(writer),
+            json=reason | {"expected_revision": revision, "submit": True},
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = list(pool.map(submit, [(path, 7), ("/invoices/" + other, 1)]))
+    assert sorted(codes) == [200, 409]
+    target, rev = (doc, 8) if codes[0] == 200 else (other, 2)
+    decision = f"/approvals/{target}/decisions"
+    key = headers(manager)
+    for _ in range(2):
+        result = client.post(A + decision, headers=key, json=body | {"expected_revision": rev})
+        assert result.json()["status"] == "approved", result.text
+    audit = client.get(A + f"/invoices/{target}/audit", headers=headers(AUDITOR)).json()
+    assert sum(event["action"] == "approve" for event in audit) == 1
+    assert (
+        post(finance, decision, body | {"expected_revision": rev + 1, "decision": "reverse"})[
+            "status"
+        ]
+        == "reversed"
+    )
+    assert "invoice.reverse" in client.get(A + "/audit.csv", headers=headers(ALICE)).text
+    # A reversed approval restores availability. Pending funds are credited to this PO once.
+    post(finance, "/shadow-entries", entry | {"reference": "S2", "kind": "spend", "amount": "7000"})
+    post(
+        finance, "/shadow-entries", entry | {"reference": "R", "kind": "reserve", "amount": "50000"}
+    )
+    remaining = other if target == doc else doc
+    url = f"/invoices/{remaining}"
+
+    def revisit(submit: bool = False) -> dict[str, Any]:
+        rev = client.get(A + url, headers=headers(writer)).json()["revision"]
+        return post(
+            writer, url + "/reconcile", reason | {"expected_revision": rev, "submit": submit}
+        )
+
+    reserved = revisit()["result"]
+    assert reserved["evidence"]["free"] == "3000.00" and reserved["uncovered"] == "2000.00"
+    pending = revisit(True)
+    assert (
+        post(
+            manager,
+            f"/approvals/{remaining}/decisions",
+            reason | {"decision": "return", "expected_revision": pending["revision"]},
+        )["status"]
+        == "returned"
+    )
+    assert revisit()["result"]["covered"] == "50000.00"
+    post(
+        finance,
+        "/shadow-entries",
+        entry | {"reference": "REL", "kind": "release", "amount": "50000"},
+    )
+    post(finance, "/shadow-entries", entry | {"reference": "S3", "kind": "spend", "amount": "7000"})
+    limited = revisit()
+    assert limited["status"] == "held" and limited["result"]["shortfall"] == "6000.00"
+    corrected = claim | {
+        "total": "50000",
+        "lines": [claim["lines"][0] | {"unit_price": "5000", "amount": "50000"}],
+    }
+    patched = client.patch(
+        A + url + "/extraction",
+        headers=headers(writer),
+        json=reason | {"claim": corrected, "expected_revision": limited["revision"]},
+    )
+    assert patched.json()["result"]["shortfall"] == "4000.00"
+    post(
+        finance,
+        "/shadow-entries",
+        entry | {"reference": "INC", "kind": "increase", "amount": "54000"},
+    )
+
+    # Commit six units on an older bill. Recheck a six-unit request against the remaining four.
+    def resize(number: str, qty: int, price: int) -> dict[str, Any]:
+        return claim | {
+            "number": number,
+            "total": str(price * qty),
+            "lines": [
+                claim["lines"][0]
+                | {"unit_price": str(price), "quantity": str(qty), "amount": str(price * qty)}
+            ],
+        }
+
+    def revise(ident: str, values: dict[str, Any]) -> dict[str, Any]:
+        url = A + "/invoices/" + ident
+        revision = client.get(url, headers=headers(writer)).json()["revision"]
+        updated = client.patch(
+            url + "/extraction",
+            headers=headers(writer),
+            json=reason | {"expected_revision": revision, "claim": values},
+        )
+        assert updated.is_success, updated.text
+        return updated.json()
+
+    assert revise(remaining, resize("INV-49", 10, 5100))["result"]["route"] == "ORDINARY_REVIEW"
+    assert revise(remaining, claim | {"po_number": None})["result"]["codes"] == ["PO_MISSING"]
+    assert revise(remaining, claim | {"confirmed": False})["result"]["codes"] == [
+        "EXTRACTION_UNVERIFIED"
+    ]
+    earlier = revise(duplicate, resize("INV-47", 6, 5000))
+    req = post(
+        writer,
+        f"/invoices/{duplicate}/reconcile",
+        reason | {"expected_revision": earlier["revision"], "submit": True},
+    )
+    post(
+        manager, f"/approvals/{duplicate}/decisions", body | {"expected_revision": req["revision"]}
+    )
+    smaller = revise(remaining, resize("INV-48", 6, 5000))
+    if remaining == doc:
+        assert "INVOICE_DUPLICATE" in smaller["result"]["codes"]
+        smaller = correct(upload("third.pdf"), resize("INV-48", 6, 5000))
+    assert smaller["result"]["lines"][0]["excess"] == "2.000000"

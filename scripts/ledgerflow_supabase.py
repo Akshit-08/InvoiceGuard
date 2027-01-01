@@ -53,7 +53,7 @@ def migrate(owner: sa.URL) -> None:
     previous = os.environ.get("LEDGERFLOW_MIGRATION_URL")
     os.environ["LEDGERFLOW_MIGRATION_URL"] = owner.render_as_string(hide_password=False)
     try:
-        command.upgrade(Config("alembic.ini"), "0008_policies")
+        command.upgrade(Config("alembic.ini"), "0009_reviews")
     finally:
         if previous is None:
             os.environ.pop("LEDGERFLOW_MIGRATION_URL", None)
@@ -72,12 +72,13 @@ def upgrade(owner: sa.URL) -> None:
             "0006_document_audit",
             "0007_import_batches",
             "0008_policies",
+            "0009_reviews",
         ):
             raise RuntimeError("Expected LF-004A setup first")
     migrate(owner)
     with engine.begin() as conn:
         grant_runtime(conn, ROLE)
-    print("Policy schema ready (0008_policies).")
+    print("Invoice review schema ready (0009_reviews).")
 
 
 def provision(owner: sa.URL) -> None:
@@ -117,7 +118,7 @@ def setup_cleanup(owner: sa.URL) -> None:
     with sa.create_engine(owner, hide_parameters=True).begin() as conn:
         if (
             conn.scalar(sa.text("SELECT version_num FROM ledgerflow.alembic_version"))
-            != "0008_policies"
+            != "0009_reviews"
         ):
             raise RuntimeError("Upgrade the database before enabling cleanup")
         if conn.scalar(sa.text("SELECT EXISTS(SELECT FROM pg_roles WHERE rolname='lf_cleanup')")):
@@ -135,6 +136,9 @@ def setup_cleanup(owner: sa.URL) -> None:
 def grant_cleanup(conn: sa.Connection) -> None:
     conn.exec_driver_sql("GRANT USAGE ON SCHEMA ledgerflow TO lf_cleanup")
     conn.exec_driver_sql("GRANT EXECUTE ON FUNCTION ledgerflow.my_roles() TO lf_cleanup")
+    conn.exec_driver_sql(
+        "GRANT EXECUTE ON FUNCTION ledgerflow.submitted_invoice(uuid) TO lf_cleanup"
+    )
     conn.exec_driver_sql(
         "GRANT SELECT (organization_id,id,creator,expires_at,job_id,cleaned), UPDATE (cleaned) ON ledgerflow.documents TO lf_cleanup"
     )

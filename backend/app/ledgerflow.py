@@ -28,6 +28,7 @@ from backend.app.modules.identity.authorization import authorize, failure
 from backend.app.modules.identity.models import Membership, MembershipEvent, Organization
 from backend.app.modules.policies.routes import policy_router
 from backend.app.modules.procurement.routes import procurement_router
+from backend.app.modules.review.routes import review_router
 
 
 class Change(BaseModel):
@@ -253,6 +254,7 @@ def _routes(engine: sa.Engine, verifier: TokenVerifier, storage: Storage | None)
                 for e in db.scalars(query)
             ]
 
+    app.include_router(review_router(engine, authenticate, storage), prefix=prefix)
     app.include_router(document_router(engine, authenticate, storage), prefix=prefix)
     app.include_router(policy_router(engine, authenticate), prefix=prefix)
     app.include_router(procurement_router(engine, authenticate), prefix=prefix)

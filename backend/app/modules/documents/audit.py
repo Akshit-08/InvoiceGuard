@@ -80,6 +80,10 @@ def export(db: Session, org: UUID) -> Response:
     UNION ALL SELECT e.organization_id,e.created_at,e.request_key,e.actor::text,
         'policy.'||e.action,e.policy_id::text,e.version,e.reason
         FROM ledgerflow.policy_events e WHERE e.organization_id=:org
+    UNION ALL SELECT organization_id,created_at,request_key,actor::text,
+        'invoice.'||action,document_id::text,revision,reason FROM ledgerflow.invoice_reviews WHERE organization_id=:org
+    UNION ALL SELECT organization_id,created_at,request_key,actor::text,
+        'shadow.'||kind,id::text,1,reason FROM ledgerflow.shadow_entries WHERE organization_id=:org
     ORDER BY created_at,request_id,actor
     """),
         {"org": org},
