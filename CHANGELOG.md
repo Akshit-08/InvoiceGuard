@@ -1,6 +1,8 @@
 # Changelog
 
-## Phase 3 · Local invoice review
+## Phase 3 · Invoice review
+
+The operator confirmed the Supabase upgrade to 0009_reviews and all five hosted checks passed.
 
 Added [invoice review and the Atlas walkthrough](docs/PHASE_3_REVIEW.md), migration 0009_reviews, source highlights, confirmed field revisions, PO and receipt comparison, published-policy routing, simulated reservations, independent decisions and audit history. Added tests for the 20 reference cases, concurrent requests, stale evidence and reversals. No payment integration or cloud processing is enabled.
 
