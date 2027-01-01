@@ -2,6 +2,8 @@
 
 [LedgerFlow foundation checks, upgrade and outstanding work](docs/FOUNDATION_CHECKS.md)
 
+[LedgerFlow Phase 3 invoice review and setup](docs/PHASE_3_REVIEW.md)
+
 [LedgerFlow structured policy editor and setup](docs/LF-008_POLICIES.md)
 
 [LedgerFlow CSV import and sample files](docs/LF-007_CSV_IMPORT.md)

@@ -14,7 +14,7 @@ $py = ".\.venv\lf001\source\.venv\Scripts\python.exe"
 & $py -m scripts.ledgerflow_supabase serve-storage
 ```
 
-Confirm the development project reference and enter your owner password privately. Expect `Policy schema ready (0008_policies).` Use your normal storage secret and restricted runtime password for serve-storage. You can also use `serve` for this exercise without storage. Keep all credentials out of chat and Git. No new bucket or Docker setup is required.
+Confirm the development project reference and enter your owner password privately. Expect `Invoice review schema ready (0009_reviews).` Use your normal storage secret and restricted runtime password for serve-storage. You can also use `serve` for this exercise without storage. Keep all credentials out of chat and Git. No new bucket or Docker setup is required.
 
 In another terminal run `npm run dev:ledgerflow --workspace frontend`. Open [LedgerFlow](http://localhost:5174/login) and refresh any existing sessions.
 

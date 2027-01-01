@@ -12,7 +12,7 @@ $py = ".\.venv\lf001\source\.venv\Scripts\python.exe"
 & $py -m scripts.ledgerflow_supabase serve-storage
 ```
 
-Confirm the development project reference and enter the database owner password privately. Expect `Policy schema ready (0008_policies).` This includes procurement and [audit access](FOUNDATION_CHECKS.md). Do not repeat setup or enrollment. For serve-storage enter the backend secret and restricted runtime password as in [LF-005](LF-005_STORAGE.md). Keep credentials out of chat, Git and the browser. For a procurement-only session, serve works without a storage key.
+Confirm the development project reference and enter the database owner password privately. Expect `Invoice review schema ready (0009_reviews).` This includes procurement and [audit access](FOUNDATION_CHECKS.md). Do not repeat setup or enrollment. For serve-storage enter the backend secret and restricted runtime password as in [LF-005](LF-005_STORAGE.md). Keep credentials out of chat, Git and the browser. For a procurement-only session, serve works without a storage key.
 
 In another terminal run `npm run dev:ledgerflow --workspace frontend`. Open http://localhost:5174/login. Keep the existing unrelated account outside Atlas for isolation checks.
 

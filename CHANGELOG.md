@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 3 · Local invoice review
+
+Added [invoice review and the Atlas walkthrough](docs/PHASE_3_REVIEW.md), migration 0009_reviews, source highlights, confirmed field revisions, PO and receipt comparison, published-policy routing, simulated reservations, independent decisions and audit history. Added tests for the 20 reference cases, concurrent requests, stale evidence and reversals. No payment integration or cloud processing is enabled.
+
 ## LF-008 · Structured policy editor
 
 Added policy drafts, independent finance review and publication, source excerpts, historical versions, date and scope lookup, and conflict checks. The workspace audit CSV includes policy actions. The operator confirmed the Supabase upgrade and all five hosted checks passed. See [migration 0008 and the Atlas walkthrough](docs/LF-008_POLICIES.md).

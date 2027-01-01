@@ -12,7 +12,7 @@ $py = ".\.venv\lf001\source\.venv\Scripts\python.exe"
 & $py -m scripts.ledgerflow_supabase serve-storage
 ```
 
-Confirm the development project reference and enter the owner password locally. The upgrade should print `Policy schema ready (0008_policies).` For serve-storage, enter the existing backend secret and runtime password privately. For procurement alone you can use `serve` instead of `serve-storage`. No new accounts or keys are required if you completed [LF-006](LF-006_PROCUREMENT.md).
+Confirm the development project reference and enter the owner password locally. The upgrade should print `Invoice review schema ready (0009_reviews).` For serve-storage, enter the existing backend secret and runtime password privately. For procurement alone you can use `serve` instead of `serve-storage`. No new accounts or keys are required if you completed [LF-006](LF-006_PROCUREMENT.md).
 
 In a second terminal run `npm run dev:ledgerflow --workspace frontend`. Open [LedgerFlow](http://localhost:5174/login) and sign in with the buyer account. Use synthetic records only. Selecting a file sends its entire contents, including unused columns, to the API for header detection. Remove unrelated data before choosing the file.
 
