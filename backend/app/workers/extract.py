@@ -1,44 +1,15 @@
 """Local extraction proposals. Every populated value links back to original page evidence."""
 
-import json
-import os
 import re
-import subprocess
-import sys
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
-from backend.app.modules.identity.authorization import failure
 from backend.app.schemas.contracts import Field
 
 Word = list[Any]
 
 
-def decode(data: bytes, mime: str, page: int = -1) -> bytes:
-    try:
-        return subprocess.run(
-            [sys.executable, "-I", str(Path(__file__).with_name("decode.py")), mime, str(page)],
-            input=data,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            check=True,
-            timeout=70,
-            env={
-                k: os.environ[k]
-                for k in ("SystemRoot", "WINDIR", "TEMP", "TMP", "PATH")
-                if k in os.environ
-            },
-        ).stdout
-    except (subprocess.SubprocessError, OSError):
-        raise failure(422, "DECODER", "Unable to read this file. Try a simpler export.") from None
-
-
-def extract(data: bytes, mime: str) -> dict[str, Any]:
-    try:
-        pages = json.loads(decode(data, mime).splitlines()[-1])
-    except (ValueError, IndexError):
-        raise failure(422, "DECODER", "Could not read the source. Try another file.") from None
+def propose(pages: list[list[Word]]) -> dict[str, Any]:
     fields = {}
     count = 0
     for index, words in enumerate(pages):

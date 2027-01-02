@@ -1,7 +1,6 @@
-import hashlib
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -10,20 +9,19 @@ from sqlalchemy.orm import Session
 
 from backend.app.modules.documents.audit import record
 from backend.app.modules.documents.models import Document
-from backend.app.modules.documents.routes import provider
-from backend.app.modules.documents.storage import Storage
 from backend.app.modules.identity.authorization import authorize, failure
+from backend.app.modules.jobs.results_v1 import results
 from backend.app.modules.procurement.commands import Command, Key
 
 from .domain import NOTICE, Action, Correction, Data, Decision, Entry, Reconcile
-from .extract import decode, extract
 from .repository import latest, rows
 from .schema_v1 import ledger, reviews
 from .service import change, describe, record_entry
 
 
 def review_router(
-    engine: sa.Engine, authenticate: Callable[..., UUID], store: Storage | None
+    engine: sa.Engine,
+    authenticate: Callable[..., UUID],
 ) -> APIRouter:
     router = APIRouter()
     Actor = Annotated[UUID, Depends(authenticate)]
@@ -58,15 +56,30 @@ def review_router(
             raise failure(404, "NOT_FOUND", "Verified invoice unavailable.")
         return doc
 
-    def source(org: UUID, actor: UUID, ident: UUID) -> tuple[bytes, str]:
+    def saved_evidence(org: UUID, actor: UUID, ident: UUID, page: int | None = None) -> Any:
         with scope(org, actor) as (cmd, roles):
             doc = document(cmd, roles, ident)
-            record(cmd.db, org, doc.id, actor, "download_authorized")
-        with provider(store) as storage:
-            data = storage.read(doc.object_key)
-        if len(data) != doc.size or hashlib.sha256(data).hexdigest() != doc.digest:
-            raise failure(409, "MISMATCH", "Stored invoice has changed.")
-        return data, doc.mime
+            # PostgreSQL arrays are one-based. Fetch only the requested preview.
+            column = results.c.extraction if page is None else results.c.previews[page + 1]
+            row = cmd.db.execute(
+                sa.select(column).where(
+                    results.c.organization_id == org,
+                    results.c.job_id == doc.job_id,
+                    results.c.document_id == ident,
+                )
+            ).first()
+            if row is None:
+                raise failure(
+                    409,
+                    "RESULT_UNAVAILABLE",
+                    "Saved evidence is unavailable. Check processing status before review.",
+                )
+            if row[0] is None:
+                raise failure(404, "NOT_FOUND", "Page unavailable")
+            record(cmd.db, org, ident, actor, "download_authorized")
+            if page is not None:
+                return bytes(row[0])
+            return {key: value for key, value in row[0].items() if key != "version"}
 
     @router.get("/invoices")
     def inbox(org_id: UUID, actor: Actor) -> list[Data]:
@@ -99,7 +112,7 @@ def review_router(
             current = latest(cmd).get(doc.id)
             if current:
                 return describe(current)
-        proposal = extract(*source(org_id, actor, invoice_id))
+        proposal = saved_evidence(org_id, actor, invoice_id)
         with scope(org_id, actor) as (cmd, roles):
             document(cmd, roles, invoice_id)
         return {
@@ -114,7 +127,7 @@ def review_router(
     def page(
         org_id: UUID, invoice_id: UUID, actor: Actor, page: Annotated[int, Query(ge=0, le=9)] = 0
     ) -> Response:
-        image = decode(*source(org_id, actor, invoice_id), page)
+        image = saved_evidence(org_id, actor, invoice_id, page)
         return Response(
             image, media_type="image/png", headers={"X-Content-Type-Options": "nosniff"}
         )
@@ -143,7 +156,7 @@ def review_router(
                 document(cmd, roles, ident)
                 replay = cmd.find(reviews, actor=actor, request_key=key)
             if not replay:
-                proposal = extract(*source(org, actor, ident))
+                proposal = saved_evidence(org, actor, ident)
         with scope(org, actor, True, permission) as (cmd, roles):
             result = change(cmd, document(cmd, roles, ident), key, body, roles, proposal)
         if result["action"] == "stale":

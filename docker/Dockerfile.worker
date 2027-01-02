@@ -1,0 +1,13 @@
+# An optional BuildKit context named wheels supports offline installations.
+FROM scratch AS wheels
+FROM python:3.11-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1
+WORKDIR /app
+COPY docker/requirements-worker-linux.txt .
+ARG PIP_NO_INDEX=0
+RUN --mount=type=bind,from=wheels,target=/wheels pip install --no-cache-dir --only-binary=:all: --find-links=/wheels --no-deps -r requirements-worker-linux.txt && python -c "import cv2, pymupdf, pypdf, httpx, rapidocr_onnxruntime"
+COPY backend/app/schemas/ backend/app/schemas/
+COPY backend/app/workers/ backend/app/workers/
+COPY backend/app/modules/documents/validate.py backend/app/modules/documents/validate.py
+USER 10001:10001
+CMD ["python", "-m", "backend.app.workers.dispatcher"]

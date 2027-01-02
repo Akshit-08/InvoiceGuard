@@ -1,0 +1,13 @@
+**
+!backend/
+!backend/requirements-worker.txt
+!backend/app/
+!backend/app/schemas/
+!backend/app/schemas/*.py
+!backend/app/workers/
+!backend/app/workers/*.py
+!backend/app/modules/
+!backend/app/modules/documents/
+!backend/app/modules/documents/validate.py
+!docker/
+!docker/requirements-worker-linux.txt

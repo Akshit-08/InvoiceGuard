@@ -21,9 +21,12 @@ import {
 import "@fontsource-variable/inter";
 import "./style.css";
 import { lazy, Suspense } from "react";
-import { Documents } from "./Documents";
+import { ProcessingProvider } from "./WorkerAvailability";
 import { loadWorkspace, type Workspace } from "./workspaces";
 
+const Documents = lazy(async () => ({
+  default: (await import("./Documents")).Documents,
+}));
 const Review = lazy(() => import("./Review"));
 const Policies = lazy(async () => ({
   default: (await import("./Policies")).Policies,
@@ -77,6 +80,7 @@ export default function App() {
           <Layers size={28} />
           LedgerFlow
         </Link>
+        <a className="demo-link" href="/demo/">Explore demo</a>
         {session && (
           <button className="text" onClick={logout}>
             <LogOut size={16} />
@@ -393,7 +397,12 @@ function Access({ session, id }: { session: Session; id?: string }) {
       ) : !items ? (
         <p role="status">Checking access…</p>
       ) : id ? (
-        <>
+        <ProcessingProvider
+          key={id + session.user.id}
+          org={id}
+          token={session.access_token}
+          enabled={items[0].permissions?.includes("documents.read") ?? false}
+        >
           <h2>Your roles</h2>
           <p>{items[0].roles?.join(", ")}</p>
           <h2>Permissions</h2>
@@ -434,14 +443,18 @@ function Access({ session, id }: { session: Session; id?: string }) {
             />
           </Suspense>
           {items[0].permissions?.includes("documents.read") && (
-            <Documents
-              key={id}
-              org={id}
-              token={session.access_token}
-              canUpload={items[0].permissions.includes("documents.upload")}
-            />
+            <Suspense
+              fallback={<p role="status">Loading private documents…</p>}
+            >
+              <Documents
+                key={id}
+                org={id}
+                token={session.access_token}
+                canUpload={items[0].permissions.includes("documents.upload")}
+              />
+            </Suspense>
           )}
-        </>
+        </ProcessingProvider>
       ) : items.length ? (
         items.map((item) => (
           <Link

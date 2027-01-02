@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import secrets
 import time
 from collections.abc import Iterator
@@ -21,12 +22,13 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy.orm import Session
 
-from backend.app.ledgerflow import create_app
+from backend.app.ledgerflow import create_app, runtime_engine
 from backend.app.modules.documents.cleanup import cleanup
 from backend.app.modules.documents.models import Document
 from backend.app.modules.documents.storage import Filesystem
 from backend.app.modules.identity.access import TokenVerifier, bind_context
 from backend.app.modules.identity.models import Membership, Organization
+from backend.app.schemas.worker import WorkerConfig
 from scripts.bootstrap_ledgerflow_org import bootstrap
 from scripts.grant_ledgerflow_runtime import grant_runtime
 
@@ -34,6 +36,7 @@ ISSUER = "https://fixture.invalid/auth/v1"
 PRIVATE = ec.generate_private_key(ec.SECP256R1())
 ATLAS, BIRCH, ALICE, BOB, BOTH, AUDITOR = (uuid4() for _ in range(6))
 A, B = (f"/api/v2/orgs/{org}" for org in (ATLAS, BIRCH))
+PAIRING = WorkerConfig(organization_id=ATLAS, worker_id=uuid4(), token=secrets.token_urlsafe(48))
 
 
 def headers(user: UUID, **extra: object) -> dict[str, str]:
@@ -74,10 +77,12 @@ def runtime(fresh_database: sa.Engine, request: pytest.FixtureRequest) -> Iterat
             conn.execute(
                 sa.insert(Membership).values(organization_id=org, user_id=user, roles=[role])
             )
-    engine = sa.create_engine(
-        fresh_database.url.set(username=login, password=password),
-        pool_size=getattr(request, "param", 1),
-        max_overflow=0,
+    url = fresh_database.url.set(username=login, password=password)
+    size = getattr(request, "param", 1)
+    engine = (
+        runtime_engine(url)
+        if size == "api"
+        else sa.create_engine(url, pool_size=size, max_overflow=0)
     )
     try:
         yield engine
@@ -90,7 +95,10 @@ def runtime(fresh_database: sa.Engine, request: pytest.FixtureRequest) -> Iterat
 
 @pytest.fixture
 def client(
-    tmp_path: Path, runtime: sa.Engine, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    runtime: sa.Engine,
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> Iterator[TestClient]:
     verifier = TokenVerifier(ISSUER)
     public = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(PRIVATE.public_key()))
@@ -99,7 +107,9 @@ def client(
         "fetch_data",
         lambda: {"keys": [public | {"kid": "fixture", "alg": "ES256", "use": "sig"}]},
     )
-    with TestClient(create_app(runtime, verifier, Filesystem(tmp_path))) as test_client:
+    with TestClient(
+        create_app(runtime, verifier, Filesystem(tmp_path), worker=getattr(request, "param", None))
+    ) as test_client:
         yield test_client
 
 
@@ -306,7 +316,7 @@ def test_private_storage(
     (tmp_path / key).write_bytes(b"x" * len(data))
     assert client.get(download, headers=admin).status_code == 409
     cfg = Config(str(Path(__file__).resolve().parents[3] / "alembic.ini"))
-    with pytest.raises(sa.exc.DBAPIError, match="nonempty document history"):
+    with pytest.raises(sa.exc.DBAPIError, match="nonempty processing queue"):
         command.downgrade(cfg, "0003_workspaces")
 
 
@@ -945,6 +955,7 @@ def test_policy_tenants(client: TestClient) -> None:
 
 
 @pytest.mark.parametrize("runtime", [2], indirect=True)
+@pytest.mark.parametrize("client", [PAIRING], indirect=True)
 def test_review_from_pdf(client: TestClient, tmp_path: Path) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
@@ -1040,7 +1051,12 @@ def test_review_from_pdf(client: TestClient, tmp_path: Path) -> None:
             },
         )["id"]
         Filesystem(tmp_path).put(f"{ATLAS}/{doc}", data)
+        from backend.app.workers.dispatcher import run_once
+
         post(writer, f"/documents/{doc}/finalize", {})
+        token = PAIRING.token.get_secret_value()
+        with TestClient(client.app, headers={"Authorization": "Bearer " + token}) as dispatcher:
+            assert run_once(dispatcher)
         return doc
 
     doc = upload("invoice.pdf")
@@ -1248,3 +1264,561 @@ def test_review_from_pdf(client: TestClient, tmp_path: Path) -> None:
         assert "INVOICE_DUPLICATE" in smaller["result"]["codes"]
         smaller = correct(upload("third.pdf"), resize("INV-48", 6, 5000))
     assert smaller["result"]["lines"][0]["excess"] == "2.000000"
+
+
+@pytest.mark.parametrize("runtime", [3], indirect=True)
+def test_durable_queue(
+    client: TestClient, runtime: sa.Engine, fresh_database: sa.Engine, tmp_path: Path
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from backend.app.modules.jobs.schema_v1 import attempts, events, jobs, keys, outbox
+
+    data = (
+        Path(__file__).resolve().parents[3] / "data/samples/ledgerflow/atlas-INV-49.pdf"
+    ).read_bytes()
+    admin = headers(ALICE)
+    body = {
+        "name": "invoice.pdf",
+        "mime": "application/pdf",
+        "size": len(data),
+        "digest": hashlib.sha256(data).hexdigest(),
+    }
+    doc = client.post(A + "/documents", json=body, headers=admin).json()["id"]
+    Filesystem(tmp_path).put(f"{ATLAS}/{doc}", data)
+    finalize = A + f"/documents/{doc}/finalize"
+
+    # A failed outbox write must roll back verification as well as all job writes.
+    with fresh_database.begin() as conn:
+        conn.exec_driver_sql(
+            "ALTER TABLE ledgerflow.outbox ADD CONSTRAINT reject_dispatch CHECK (false)"
+        )
+    with TestClient(client.app, raise_server_exceptions=False) as failing:
+        response = failing.post(finalize, headers=admin)
+        assert response.status_code == 500
+        assert response.json()["error"]["code"] == "INTERNAL_ERROR"
+    with fresh_database.begin() as conn:
+        assert conn.scalar(sa.select(Document.job_id)) is None
+        for table in (jobs, events, outbox, keys, attempts):
+            assert not conn.execute(table.select()).first()
+        assert not conn.scalar(
+            sa.text("SELECT count(*) FROM ledgerflow.document_events WHERE action='verified'")
+        )
+        conn.exec_driver_sql("ALTER TABLE ledgerflow.outbox DROP CONSTRAINT reject_dispatch")
+
+    def accept() -> str:
+        response = client.post(finalize, headers=admin)
+        assert response.status_code == 202, response.text
+        return response.json()["job_id"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.submit(accept), pool.submit(accept)
+        job = first.result()
+        assert job == second.result() == accept()
+    with fresh_database.begin() as conn:
+        row = conn.execute(jobs.select()).one()
+        assert (row.id, row.document_id, row.input_digest) == (UUID(job), UUID(doc), body["digest"])
+        assert row.document_revision == 1 and row.status == "queued"
+        assert conn.execute(events.select()).one().job_id == row.id
+        intent = conn.execute(outbox.select()).one()
+        assert intent.job_id == row.id and intent.dispatched_at is None
+        assert conn.execute(keys.select()).one().request_key == UUID(admin["Idempotency-Key"])
+        assert not conn.execute(attempts.select()).first()
+        assert (
+            conn.scalar(
+                sa.text("SELECT count(*) FROM ledgerflow.document_events WHERE action='verified'")
+            )
+            == 1
+        )
+
+    path = f"/jobs/{job}"
+    for endpoint in (path, path + "/events"):
+        assert client.get(A + endpoint).status_code == 401
+        assert client.get(A + endpoint, headers=headers(BOTH)).status_code == 403
+        assert client.get(B + endpoint, headers=headers(BOB)).status_code == 404
+        assert client.get(A + endpoint, headers=headers(BOB)).status_code == 404
+        assert client.get(A + endpoint, headers=headers(AUDITOR)).status_code == 200
+    status = client.get(A + path, headers=admin).json()
+    assert status["status"] == "queued" and status["attempt_count"] == 0
+    assert status["document_id"] == doc and "input_digest" not in status
+    history = client.get(A + path + "/events", headers=admin).json()
+    assert [(e["sequence"], e["status"]) for e in history] == [(1, "queued")]
+    with Session(runtime) as db:
+        bind_context(db, BIRCH, BOB)
+        assert not db.execute(jobs.select()).first()
+        assert not db.execute(events.select()).first()
+        for table in (keys, attempts, outbox):
+            assert not db.scalar(
+                sa.text("SELECT has_table_privilege(current_user,:name,'SELECT')"),
+                {"name": table.fullname},
+            )
+    with pytest.raises(sa.exc.ProgrammingError), Session(runtime) as db:
+        bind_context(db, ATLAS, ALICE)
+        db.execute(jobs.update().values(status="complete"))
+    with pytest.raises(sa.exc.IntegrityError), fresh_database.begin() as conn:
+        conn.execute(outbox.insert().values(organization_id=BIRCH, job_id=UUID(job)))
+    with pytest.raises(sa.exc.IntegrityError), fresh_database.begin() as conn:
+        conn.execute(jobs.insert().values(dict(row._mapping) | {"id": uuid4()}))
+
+    # Exercise the lease constraint directly, before a dispatcher exists.
+    def attempt(number: int) -> sa.Insert:
+        return attempts.insert().values(
+            organization_id=ATLAS,
+            job_id=UUID(job),
+            attempt=number,
+            worker_id=uuid4(),
+            lease_id=uuid4(),
+            lease_expires_at=sa.text("now() + interval '2 minutes'"),
+        )
+
+    with fresh_database.begin() as conn:
+        conn.execute(attempt(1))
+        with (
+            pytest.raises(sa.exc.IntegrityError, match="uq_job_attempts_active"),
+            conn.begin_nested(),
+        ):
+            conn.execute(attempt(2))
+        conn.execute(
+            attempts.update()
+            .where(attempts.c.job_id == UUID(job))
+            .values(finished_at=sa.func.now())
+        )
+        conn.execute(attempt(2))
+
+
+def test_queue_upgrade_preserves_verified_ids(fresh_database: sa.Engine) -> None:
+    from backend.app.modules.jobs.schema_v1 import events, jobs, keys, outbox
+
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "0009_reviews")
+    job_id, document_id, request_key = uuid4(), uuid4(), uuid4()
+    with fresh_database.begin() as conn:
+        org = bootstrap(conn, "Atlas", ALICE, ALICE)
+        for verified in (True, False):
+            conn.execute(
+                sa.insert(Document).values(
+                    organization_id=org,
+                    id=document_id if verified else uuid4(),
+                    creator=ALICE,
+                    request_key=request_key if verified else uuid4(),
+                    name="legacy.pdf",
+                    mime="application/pdf",
+                    size=12,
+                    digest="a" * 64,
+                    expires_at=sa.text("now()-interval '1 day'"),
+                    job_id=job_id if verified else None,
+                )
+            )
+    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "head")
+    with fresh_database.connect() as conn:
+        row = conn.execute(jobs.select()).one()
+        assert (row.organization_id, row.id, row.document_id) == (org, job_id, document_id)
+        assert conn.execute(keys.select()).one().request_key == request_key
+        assert conn.execute(events.select()).one().job_id == job_id
+        assert conn.execute(outbox.select()).one().job_id == job_id
+    with pytest.raises(sa.exc.DBAPIError, match="nonempty processing queue"):
+        command.downgrade(cfg, "0009_reviews")
+
+
+@pytest.mark.parametrize("runtime", [3], indirect=True)
+@pytest.mark.parametrize("client", [PAIRING], indirect=True)
+def test_worker_flow(
+    client: TestClient, runtime: sa.Engine, tmp_path: Path, fresh_database: sa.Engine
+) -> None:
+    import base64
+    from concurrent.futures import ThreadPoolExecutor
+
+    from backend.app.workers.dispatcher import ROOT, run_once
+
+    store = Filesystem(tmp_path)
+    config = PAIRING
+    token = config.token.get_secret_value()
+    availability = A + "/processing/availability"
+    assert client.post(ROOT + "claim", headers=headers(ALICE)).status_code == 401
+    pdf = (
+        Path(__file__).resolve().parents[3] / "data/samples/ledgerflow/atlas-INV-49.pdf"
+    ).read_bytes()
+
+    def upload(org: UUID, actor: UUID) -> dict[str, Any]:
+        url = f"/api/v2/orgs/{org}/documents"
+        body = {
+            "name": "invoice.pdf",
+            "mime": "application/pdf",
+            "size": len(pdf),
+            "digest": hashlib.sha256(pdf).hexdigest(),
+        }
+        doc = client.post(url, json=body, headers=headers(actor)).json()["id"]
+        store.put(f"{org}/{doc}", pdf)
+        result = client.post(url + f"/{doc}/finalize", headers=headers(actor))
+        assert result.status_code == 202
+        return result.json()
+
+    other = upload(BIRCH, BOB)
+    doc = upload(ATLAS, ALICE)
+    status_url = A + "/processing/status"
+    assert client.get(status_url, headers=headers(BOTH)).status_code == 403
+    assert client.get(status_url, headers=headers(BOB)).status_code == 404
+    pending = client.get(status_url, headers=headers(ALICE)).json()
+    assert len(pending["jobs"]) == 1
+    assert pending["jobs"][0]["status"] == "queued"
+    assert pending["jobs"][0]["job_id"] == doc["job_id"]
+    for suffix in ("", "/page"):
+        unavailable = client.get(A + "/invoices/" + doc["id"] + suffix, headers=headers(AUDITOR))
+        assert unavailable.status_code == 409
+        assert unavailable.json()["error"]["code"] == "RESULT_UNAVAILABLE"
+    client.headers["Authorization"] = "Bearer " + token
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(run_once, [client, client])) == [False, True]
+    if os.environ.get("LEDGERFLOW_TEST_DOCKER_WORKER") == "1":
+        extra = upload(ATLAS, ALICE)
+        # Leave an abandoned claim for the real container to recover on startup.
+        assert client.post(ROOT + "claim").json()["job_id"] == extra["job_id"]
+        with fresh_database.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "UPDATE ledgerflow.job_attempts SET created_at=now()-interval '3 minutes',lease_expires_at=now()-interval '1 minute' WHERE finished_at IS NULL"
+                )
+            )
+        pairing = tmp_path / "pairing.json"
+        pairing.write_text(json.dumps(config.model_dump(mode="json") | {"token": token}))
+        try:
+            run_compose_worker(client, pairing, fresh_database)
+        finally:
+            pairing.unlink(missing_ok=True)
+        assert (
+            client.get(A + "/jobs/" + extra["job_id"], headers=headers(ALICE)).json()["status"]
+            == "complete"
+        )
+    path = A + "/jobs/" + doc["job_id"]
+    assert client.get(path, headers=headers(ALICE)).json()["status"] == "complete"
+    assert [r["status"] for r in client.get(path + "/events", headers=headers(ALICE)).json()] == [
+        "queued",
+        "claimed",
+        "extracting",
+        "complete",
+    ]
+    assert (
+        client.get(B + "/jobs/" + other["job_id"], headers=headers(BOB)).json()["status"]
+        == "queued"
+    )
+    store.delete(f"{ATLAS}/{doc['id']}")
+    invoice = A + "/invoices/" + doc["id"]
+    assert (
+        client.get(invoice, headers=headers(AUDITOR)).json()["extraction"]["fields"]["po_number"][
+            "value"
+        ]
+        == "PO-101"
+    )
+    assert client.get(invoice + "/page", headers=headers(AUDITOR)).content.startswith(b"\x89PNG")
+    assert client.get(invoice + "/page?page=1", headers=headers(AUDITOR)).status_code == 404
+    assert client.get(invoice, headers=headers(BOB)).status_code == 404
+    with Session(runtime) as db:
+        bind_context(db, BIRCH, BOB)
+        assert not db.scalar(sa.text("SELECT count(*) FROM ledgerflow.job_results"))
+    with fresh_database.connect() as conn:
+        row = conn.execute(
+            sa.text("SELECT job_id,attempt,lease_id FROM ledgerflow.job_attempts WHERE job_id=:id"),
+            {"id": doc["job_id"]},
+        ).one()
+    ended = {
+        "job_id": str(row.job_id),
+        "attempt": row.attempt,
+        "lease_id": str(row.lease_id),
+        "digest": hashlib.sha256(pdf).hexdigest(),
+    }
+    assert client.post(ROOT + "renew", json=ended).status_code == 409
+    assert client.post(ROOT + "fail", json=ended | {"reason": "SOURCE"}).status_code == 409
+    bad = upload(ATLAS, ALICE)
+    store.delete(f"{ATLAS}/{bad['id']}")
+    assert run_once(client)
+    assert (
+        client.get(A + "/jobs/" + bad["job_id"], headers=headers(ALICE)).json()["status"]
+        == "failed"
+    )
+    upload(ATLAS, ALICE)
+    client.post(ROOT + "heartbeat").raise_for_status()
+    assert client.get(availability, headers=headers(ALICE)).json() == {"status": "online"}
+    statuses = client.get(status_url, headers=headers(AUDITOR)).json()
+    assert statuses["status"] == "online"
+    by_id = {item["document_id"]: item for item in statuses["jobs"]}
+    assert by_id[doc["id"]]["status"] == "complete"
+    assert by_id[bad["id"]]["reason_code"] == "SOURCE"
+    assert other["id"] not in by_id
+    lease = client.post(ROOT + "claim").json()
+    assert client.get(availability, headers=headers(ALICE)).json() == {"status": "busy"}
+    assert client.post(ROOT + "source", json=lease | {"lease_id": str(uuid4())}).status_code == 409
+    assert client.post(ROOT + "source", json=lease | {"digest": "a" * 64}).status_code == 409
+    assert client.post(ROOT + "source", json=lease).content == pdf
+    result = {
+        "extraction": {"version": "extraction.v1", "pages": 1, "line_count": 1, "fields": {}},
+        "previews": ["abcd"],
+    }
+    assert client.post(ROOT + "complete", json=lease | {"result": result}).status_code == 422
+    with fresh_database.begin() as conn:
+        conn.execute(
+            sa.text(
+                "UPDATE ledgerflow.job_attempts SET created_at=now()-interval '3 minutes',lease_expires_at=now()-interval '1 minute' WHERE finished_at IS NULL"
+            )
+        )
+    assert client.get(availability, headers=headers(ALICE)).json() == {"status": "online"}
+    preview = io.BytesIO()
+    Image.new("RGB", (5, 5)).save(preview, "PNG")
+    result["previews"] = [base64.b64encode(preview.getvalue()).decode()]
+    for stale in (lease, ended):
+        assert client.post(ROOT + "complete", json=stale | {"result": result}).status_code == 409
+    assert client.post(ROOT + "renew", json=lease).status_code == 409
+    assert client.post(ROOT + "source", json=lease).status_code == 409
+
+    # Simulate abrupt shutdown. Sweep from a separate runtime connection while the API is idle.
+    target = A + "/jobs/" + lease["job_id"]
+    replay = target + "/retry"
+    assert client.post(ROOT + "recover", headers=headers(ALICE)).status_code == 401
+    with runtime.begin() as conn:
+        assert conn.scalar(sa.text("SELECT ledgerflow.recover_jobs(:org)"), {"org": ATLAS}) == 1
+    assert client.post(ROOT + "claim").json() is None
+    assert client.post(ROOT + "fail", json=lease | {"reason": "TIMEOUT"}).status_code == 409
+
+    def advance() -> dict[str, Any]:
+        with fresh_database.begin() as conn:
+            assert (
+                conn.execute(
+                    sa.text(
+                        "UPDATE ledgerflow.jobs SET ready_at=now() WHERE id=:id AND status='retry_wait'"
+                    ),
+                    {"id": lease["job_id"]},
+                ).rowcount
+                == 1
+            )
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert list(
+                pool.map(lambda _: client.post(ROOT + "recover").status_code, range(2))
+            ) == [204, 204]
+        return client.post(ROOT + "claim").json()
+
+    second = advance()
+    assert second["attempt"] == 2
+    assert client.post(ROOT + "renew", json=second).status_code == 204
+    assert client.post(ROOT + "complete", json=lease | {"result": result}).status_code == 409
+    assert (
+        client.post(
+            ROOT + "fail", json=second | {"reason": "TRANSIENT", "retry_after": 120}
+        ).status_code
+        == 204
+    )
+    with fresh_database.connect() as conn:
+        assert conn.scalar(
+            sa.text(
+                "SELECT ready_at>now()+interval '110 seconds' FROM ledgerflow.jobs WHERE id=:id"
+            ),
+            {"id": lease["job_id"]},
+        )
+    third = advance()
+    assert third["attempt"] == 3
+    assert client.post(ROOT + "fail", json=third | {"reason": "TIMEOUT"}).status_code == 204
+    assert client.get(target, headers=headers(ALICE)).json()["status"] == "failed"
+    assert client.post(ROOT + "recover").status_code == 204
+    assert client.post(ROOT + "claim").json() is None
+    body = {"expected_attempt": 3}
+    for actor, expected in ((AUDITOR, 403), (BOB, 404)):
+        assert client.post(replay, json=body, headers=headers(actor)).status_code == expected
+    for job in (path, A + "/jobs/" + bad["job_id"], target):
+        assert (
+            client.post(
+                job + "/retry", json={"expected_attempt": 1}, headers=headers(ALICE)
+            ).status_code
+            == 409
+        )
+    key = headers(ALICE)
+    for _ in range(2):
+        assert client.post(replay, json=body, headers=key).status_code == 202
+    assert client.post(replay, json=body, headers=headers(ALICE)).status_code == 409
+    with Session(runtime) as db:
+        bind_context(db, ATLAS, AUDITOR)
+        assert db.execute(
+            sa.text("SELECT actor,after_attempt,reason_code FROM ledgerflow.job_replays")
+        ).one() == (ALICE, 3, "TIMEOUT")
+        bind_context(db, BIRCH, BOB)
+        assert db.scalar(sa.text("SELECT count(*) FROM ledgerflow.job_replays")) == 0
+    with fresh_database.begin() as conn:
+        conn.execute(
+            sa.text("DELETE FROM ledgerflow.outbox WHERE job_id=:job"), {"job": lease["job_id"]}
+        )
+    assert client.post(ROOT + "claim").json() is None
+    assert client.post(ROOT + "recover").status_code == 204
+    fourth = client.post(ROOT + "claim").json()
+    assert fourth["attempt"] == 4
+    assert client.post(ROOT + "fail", json=fourth | {"reason": "TIMEOUT"}).status_code == 204
+    assert advance()["attempt"] == 5
+    # Simulate another lost connection, then finish with a fresh dispatcher.
+    with fresh_database.begin() as conn:
+        conn.execute(
+            sa.text(
+                "UPDATE ledgerflow.job_attempts SET created_at=now()-interval '3 minutes',lease_expires_at=now()-interval '1 minute' WHERE finished_at IS NULL"
+            )
+        )
+    assert client.post(ROOT + "recover").status_code == 204
+    with fresh_database.begin() as conn:
+        conn.execute(sa.text("UPDATE ledgerflow.jobs SET ready_at=now() WHERE status='retry_wait'"))
+    assert client.post(ROOT + "recover").status_code == 204
+    assert run_once(client)
+    assert client.get(target, headers=headers(ALICE)).json()["status"] == "complete"
+    codes = [
+        e["reason_code"] for e in client.get(target + "/events", headers=headers(ALICE)).json()
+    ]
+    assert client.get(A + "/audit.csv", headers=headers(AUDITOR)).text.count("job.retry") == 1
+    assert codes.count("MANUAL_RETRY") == 1 and codes.count("AUTO_RETRY") == 4
+    assert codes.count("LEASE_EXPIRED") == 2 and codes.count("OUTBOX_REPAIRED") == 1
+
+
+def run_compose_worker(client: TestClient, pairing: Path, database: sa.Engine) -> None:
+    """Opt-in Docker Desktop check against the local test API and an ephemeral secret."""
+    import socket
+    import subprocess
+    from threading import Thread
+
+    import uvicorn
+
+    project = "ledgerflow-test-" + uuid4().hex[:8]
+    compose = ["docker", "compose", "-p", project, "-f", "compose.worker.yaml"]
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        server = uvicorn.Server(uvicorn.Config(client.app, access_log=False, log_level="warning"))
+        thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(0.05)
+            assert server.started
+            env = os.environ | {
+                "LEDGERFLOW_PAIRING_FILE": str(pairing.resolve()),
+                "LEDGERFLOW_API_URL": f"http://host.docker.internal:{port}",
+            }
+            subprocess.run(
+                [*compose, "up", "-d", "--no-build", "--pull", "never"],
+                env=env,
+                check=True,
+                timeout=45,
+            )
+            first = None
+            for _ in range(60):
+                with database.connect() as conn:
+                    stamp = conn.scalar(
+                        sa.text("SELECT last_seen_at FROM ledgerflow.worker_heartbeats")
+                    )
+                if stamp and first is None:
+                    first = stamp
+                if stamp and first and stamp > first:
+                    assert 25 <= (stamp - first).total_seconds() <= 45
+                    break
+                time.sleep(1)
+            else:
+                pytest.fail("Expected startup and periodic heartbeats")
+            for _ in range(50):
+                with database.connect() as conn:
+                    if (
+                        conn.scalar(
+                            sa.text(
+                                "SELECT count(*) FROM ledgerflow.jobs WHERE status='complete' AND attempt_count=2"
+                            )
+                        )
+                        == 1
+                    ):
+                        break
+                time.sleep(1)
+            else:
+                pytest.fail("Dispatcher did not recover abandoned claim")
+            assert client.get(A + "/processing/availability", headers=headers(ALICE)).json() == {
+                "status": "online"
+            }
+        finally:
+            subprocess.run(
+                [*compose, "down"],
+                check=True,
+                timeout=30,
+                env=os.environ | {"LEDGERFLOW_PAIRING_FILE": str(pairing.resolve())},
+            )
+            server.should_exit = True
+            thread.join(timeout=10)
+
+
+@pytest.mark.parametrize("runtime", ["api"], indirect=True)
+@pytest.mark.parametrize("client", [PAIRING], indirect=True)
+def test_workspace_pool_contention(client: TestClient, runtime: sa.Engine) -> None:
+    from contextlib import ExitStack
+
+    worker = {"Authorization": "Bearer " + PAIRING.token.get_secret_value()}
+    with ExitStack() as occupied:
+        # Simulate a long workspace query and an in-flight worker poll.
+        for _ in range(2):
+            occupied.enter_context(runtime.connect())
+        assert client.get(A + "/documents", headers=headers(ALICE)).status_code == 200
+        assert client.post("/internal/worker/heartbeat", headers=worker).status_code == 204
+        assert (
+            client.get(A + "/processing/status", headers=headers(ALICE)).json()["status"]
+            == "online"
+        )
+        assert client.get(A + "/documents", headers=headers(BOB)).status_code == 404
+        for _ in range(2):
+            occupied.enter_context(runtime.connect())
+        busy = client.get(A + "/documents", headers=headers(ALICE))
+        assert busy.status_code == 503 and busy.headers["Retry-After"] == "2"
+        assert busy.json()["error"]["code"] == "DATABASE_BUSY"
+    assert client.get(A + "/documents", headers=headers(ALICE)).status_code == 200
+
+
+def test_unpaired_availability(client: TestClient) -> None:
+    assert client.post("/internal/worker/heartbeat").status_code == 404
+    assert client.post("/internal/worker/claim").status_code == 404
+    assert client.get(A + "/processing/availability", headers=headers(ALICE)).json() == {
+        "status": "unregistered"
+    }
+
+
+@pytest.mark.parametrize("client", [PAIRING], indirect=True)
+def test_worker_availability(
+    client: TestClient, runtime: sa.Engine, fresh_database: sa.Engine
+) -> None:
+    path = "/processing/availability"
+    pulse = "/internal/worker/heartbeat"
+    worker = {"Authorization": "Bearer " + PAIRING.token.get_secret_value()}
+    assert client.get(A + path).status_code == 401
+    assert client.get(A + path, headers=headers(BOB)).status_code == 404
+    assert client.get(A + path, headers=headers(BOTH)).status_code == 403
+    assert client.post(pulse, headers=headers(ALICE)).status_code == 401
+    assert client.get(A + path, headers=headers(ALICE)).json() == {"status": "unregistered"}
+    for _ in range(2):
+        assert (
+            client.post(
+                pulse,
+                headers=worker,
+                json={
+                    "worker_id": str(uuid4()),
+                    "organization_id": str(BIRCH),
+                    "last_seen_at": "2099-01-01",
+                },
+            ).status_code
+            == 204
+        )
+    assert client.get(A + path, headers=headers(AUDITOR)).json() == {"status": "online"}
+    assert client.get(B + path, headers=headers(BOB)).json() == {"status": "unregistered"}
+    with fresh_database.begin() as db:
+        row = db.execute(
+            sa.text(
+                "SELECT organization_id,worker_id,last_seen_at<=clock_timestamp() AS valid FROM ledgerflow.worker_heartbeats"
+            )
+        ).one()
+        assert tuple(row) == (ATLAS, PAIRING.worker_id, True)
+        db.execute(
+            sa.text(
+                "UPDATE ledgerflow.worker_heartbeats SET last_seen_at=now()-interval '90 seconds'"
+            )
+        )
+    assert client.get(A + path, headers=headers(ALICE)).json() == {"status": "offline"}
+    assert client.post(pulse, headers=worker).status_code == 204
+    assert client.get(A + path, headers=headers(ALICE)).json() == {"status": "online"}
+    with pytest.raises(sa.exc.ProgrammingError), runtime.begin() as db:
+        db.execute(sa.text("SELECT * FROM ledgerflow.worker_heartbeats"))

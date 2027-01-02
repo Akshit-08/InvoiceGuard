@@ -1,0 +1,6 @@
+services:
+  worker:
+    user: "${LEDGERFLOW_LOCAL_UID:?Set LEDGERFLOW_LOCAL_UID to your non-root user ID}"
+    network_mode: host
+    environment:
+      LEDGERFLOW_API_URL: http://127.0.0.1:8001

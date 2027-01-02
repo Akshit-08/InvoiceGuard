@@ -5,5 +5,4 @@ pypdf>=4,<7
 fastapi>=0.110,<1
 pydantic>=2.6.4,<3
 PyJWT[crypto]>=2.12,<3
-pymupdf>=1.24,<2
 rapidfuzz>=3.6,<4

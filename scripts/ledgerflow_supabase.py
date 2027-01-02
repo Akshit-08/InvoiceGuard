@@ -17,12 +17,14 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from psycopg import sql
 
-from backend.app.ledgerflow import create_app
+from backend.app.ledgerflow import create_app, runtime_engine
 from backend.app.modules.documents.cleanup import cleanup
 from backend.app.modules.documents.storage import Supabase
 from backend.app.modules.identity.access import TokenVerifier
+from backend.app.schemas.worker import WorkerConfig
 from scripts.bootstrap_ledgerflow_org import bootstrap
 from scripts.grant_ledgerflow_runtime import grant_runtime
+from scripts.ledgerflow_worker import pair_workspace
 
 CONFIG = Path(".venv/lf004a.json")
 ROLE = "lf_runtime"
@@ -53,7 +55,7 @@ def migrate(owner: sa.URL) -> None:
     previous = os.environ.get("LEDGERFLOW_MIGRATION_URL")
     os.environ["LEDGERFLOW_MIGRATION_URL"] = owner.render_as_string(hide_password=False)
     try:
-        command.upgrade(Config("alembic.ini"), "0009_reviews")
+        command.upgrade(Config("alembic.ini"), "0013_recovery")
     finally:
         if previous is None:
             os.environ.pop("LEDGERFLOW_MIGRATION_URL", None)
@@ -73,12 +75,16 @@ def upgrade(owner: sa.URL) -> None:
             "0007_import_batches",
             "0008_policies",
             "0009_reviews",
+            "0010_jobs",
+            "0011_worker",
+            "0012_heartbeats",
+            "0013_recovery",
         ):
             raise RuntimeError("Expected LF-004A setup first")
     migrate(owner)
     with engine.begin() as conn:
         grant_runtime(conn, ROLE)
-    print("Invoice review schema ready (0009_reviews).")
+    print("Recovery schema ready (0013_recovery).")
 
 
 def provision(owner: sa.URL) -> None:
@@ -118,7 +124,7 @@ def setup_cleanup(owner: sa.URL) -> None:
     with sa.create_engine(owner, hide_parameters=True).begin() as conn:
         if (
             conn.scalar(sa.text("SELECT version_num FROM ledgerflow.alembic_version"))
-            != "0009_reviews"
+            != "0013_recovery"
         ):
             raise RuntimeError("Upgrade the database before enabling cleanup")
         if conn.scalar(sa.text("SELECT EXISTS(SELECT FROM pg_roles WHERE rolname='lf_cleanup')")):
@@ -213,9 +219,16 @@ def main() -> None:
             "cleanup",
             "setup-cleanup",
             "cleanup-watch",
+            "recover-watch",
         ],
     )
-    action = parser.parse_args().action
+    parser.add_argument(
+        "--pair-worker", action="store_true", help="Choose a worker workspace after upgrading"
+    )
+    args = parser.parse_args()
+    action = args.action
+    if args.pair_worker and action != "upgrade":
+        parser.error("--pair-worker requires upgrade")
     config = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
     ref, key = config["ref"], config["publishable_key"]
     if not re.fullmatch(r"[a-z0-9]{20}", ref) or not key.startswith("sb_publishable_"):
@@ -262,17 +275,49 @@ def main() -> None:
         {"setup": provision, "upgrade": upgrade, "enroll": enroll, "setup-cleanup": setup_cleanup}[
             action
         ](owner)
+        if args.pair_worker:
+            with sa.create_engine(
+                owner, hide_parameters=True, poolclass=sa.pool.NullPool
+            ).connect() as conn:
+                choices = (
+                    conn.execute(
+                        sa.text("SELECT id,name FROM ledgerflow.organizations ORDER BY name,id")
+                    )
+                    .tuples()
+                    .all()
+                )
+            pair_workspace(choices)
         return
     url = database_url(ref, host, ROLE, getpass("lf_runtime password: "))
-    engine = sa.create_engine(
-        url, hide_parameters=True, pool_pre_ping=True, pool_size=1, max_overflow=0
-    )
+    engine = runtime_engine(url)
+    if action == "recover-watch":
+        config = WorkerConfig.model_validate_json(Path(".venv/ledgerflow-worker.json").read_bytes())
+        print("Checking for abandoned work every 30 seconds in", config.organization_id)
+        while True:
+            try:
+                with engine.begin() as conn:
+                    count = conn.scalar(
+                        sa.text("SELECT ledgerflow.recover_jobs(:org)"),
+                        {"org": config.organization_id},
+                    )
+                if count:
+                    print("Recovered jobs:", count, flush=True)
+            except sa.exc.SQLAlchemyError:
+                print("Recovery unavailable. Check migration and connectivity.", flush=True)
+            time.sleep(30)
     if action == "smoke":
         smoke(engine, issuer, key)
     else:
         import uvicorn
 
-        uvicorn.run(create_app(engine=engine, storage=storage), host="127.0.0.1", port=8001)
+        config_path = Path(".venv/ledgerflow-worker.json")
+        worker = None
+        if storage and config_path.is_file():
+            worker = WorkerConfig.model_validate_json(config_path.read_bytes())
+            print("Worker enabled for workspace", worker.organization_id)
+        uvicorn.run(
+            create_app(engine=engine, storage=storage, worker=worker), host="127.0.0.1", port=8001
+        )
 
 
 if __name__ == "__main__":

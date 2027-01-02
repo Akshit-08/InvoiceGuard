@@ -1,8 +1,6 @@
-"""Isolated input decoder. Only accepts bytes on stdin. No application credentials."""
+"""Decode verified document bytes without storage or application credentials."""
 
 import io
-import json
-import sys
 from typing import Any
 
 from PIL import Image, ImageOps
@@ -17,39 +15,36 @@ def pixels(page: Any) -> Image.Image:
 
 
 def ocr(image: Image.Image) -> list[list[Any]]:
-    try:
-        import numpy as np
-        from rapidocr_onnxruntime import RapidOCR
+    import numpy as np
+    from rapidocr_onnxruntime import RapidOCR
 
-        if not hasattr(ocr, "engine"):
-            setattr(ocr, "engine", RapidOCR())
-        rows, _ = getattr(ocr, "engine")(np.asarray(image)[:, :, ::-1].copy())
-        result = []
-        for box, text, confidence in rows or []:
-            xs, ys = zip(*box)
-            result.append(
+    if not hasattr(ocr, "engine"):
+        setattr(ocr, "engine", RapidOCR())
+    rows, _ = getattr(ocr, "engine")(np.asarray(image)[:, :, ::-1].copy())
+    result = []
+    for box, text, confidence in rows or []:
+        xs, ys = zip(*box)
+        result.append(
+            [
+                text,
                 [
-                    text,
-                    [
-                        min(xs) / image.width,
-                        min(ys) / image.height,
-                        max(xs) / image.width,
-                        max(ys) / image.height,
-                    ],
-                    float(confidence),
-                    "ocr",
-                ]
-            )
-        return result
-    except Exception:
-        return []
+                    min(xs) / image.width,
+                    min(ys) / image.height,
+                    max(xs) / image.width,
+                    max(ys) / image.height,
+                ],
+                float(confidence),
+                "ocr",
+            ]
+        )
+    return result
 
 
-def main() -> None:
-    data = sys.stdin.buffer.read(10000001)
-    target = int(sys.argv[2])
+def decode(data: bytes, mime: str, target: int) -> bytes | list[list[list[Any]]]:
+    if not 0 < len(data) <= 10_000_000 or not -1 <= target <= 9:
+        raise ValueError()
     pages = []
-    if sys.argv[1] == "application/pdf":
+    if mime == "application/pdf":
         import pymupdf
 
         with pymupdf.open(stream=data, filetype="pdf") as pdf:
@@ -78,15 +73,20 @@ def main() -> None:
                         )
                     pages.append(rows if len(rows) >= 4 else ocr(pixels(page)))
     else:
-        image = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+        fmt = {"image/jpeg": "JPEG", "image/png": "PNG"}[mime]
+        with Image.open(io.BytesIO(data), formats=[fmt]) as source:
+            if (
+                target > 0
+                or source.width * source.height > 16_000_000
+                or getattr(source, "n_frames", 1) != 1
+            ):
+                raise ValueError()
+            image = ImageOps.exif_transpose(source).convert("RGB")
         image.thumbnail((1800, 1800))
         if target < 0:
             pages.append(ocr(image))
     if target >= 0:
-        image.save(sys.stdout.buffer, "PNG")
-    else:
-        sys.stdout.buffer.write(json.dumps(pages).encode())
-
-
-if __name__ == "__main__":
-    main()
+        stream = io.BytesIO()
+        image.save(stream, "PNG")
+        return stream.getvalue()
+    return pages

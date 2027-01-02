@@ -19,6 +19,10 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
   const sample = readFileSync(
     new URL("../../data/samples/ledgerflow/atlas-INV-49.pdf", import.meta.url),
   );
+  let availability = "online";
+  const busyOnce = new Set();
+  let stage = "queued";
+  let finalizations = 0;
   let uploaded = false,
     queued = false,
     approved = false;
@@ -70,7 +74,8 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
     size: sample.length,
     state: "queued",
   };
-  await page.route("**/*", async (route) => {
+  const context = page.context();
+  await context.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
@@ -95,6 +100,14 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
     }
     if (url.origin !== baseURL) return route.abort();
     if (!path.startsWith("/api/")) return route.continue();
+    if (request.method() === "GET" && busyOnce.delete(path))
+      return route.fulfill({
+        status: 503,
+        headers: { "Retry-After": "2" },
+        json: {
+          error: { code: "DATABASE_BUSY", message: "Busy", details: null },
+        },
+      });
     expect(request.headers().authorization).toBe("Bearer fixture");
     if (path.endsWith("/me/workspaces")) return json([workspace]);
     if (path === api) return json(workspace);
@@ -104,7 +117,7 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
           id: "document",
           name: entry.name,
           updated: "2027-01-15",
-          status: revision.status,
+          status: revision.revision ? revision.status : "verified",
         },
       ]);
     if (path === api + "/invoices/document/page")
@@ -227,6 +240,32 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
       approved = true;
       return json({ status: "approved" });
     }
+    if (path === api + "/jobs/job/retry") {
+      expect(request.method()).toBe("POST");
+      expect(request.headers()["idempotency-key"]).toBeTruthy();
+      expect(request.postDataJSON()).toEqual({ expected_attempt: 3 });
+      stage = "queued";
+      return json({});
+    }
+    if (path === api + "/processing/status") {
+      if (availability === "error") return route.abort();
+      return json({
+        status: availability,
+        jobs: queued
+          ? [
+              {
+                document_id: entry.id,
+                job_id: "job",
+                status: stage,
+                attempt_count:
+                  stage === "failed" ? 3 : stage === "queued" ? 0 : 1,
+                updated_at: "2027-01-15T13:00:00Z",
+                reason_code: stage === "failed" ? "TRANSIENT" : null,
+              },
+            ]
+          : [],
+      });
+    }
     if (path === api + "/documents" && request.method() === "POST") {
       expect(request.postDataJSON().digest).toBe(
         createHash("sha256").update(sample).digest("hex"),
@@ -242,6 +281,7 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
     if (path === api + "/documents") return json(queued ? [entry] : []);
     if (path === api + "/documents/document/finalize") {
       expect(uploaded).toBeTruthy();
+      finalizations++;
       queued = true;
       return json(entry);
     }
@@ -260,6 +300,18 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
   await page.locator("[name=password]").fill("fixture-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByText("Atlas Demo").click();
+  await expect(page.getByText("Worker online", { exact: true })).toBeVisible();
+  for (const [status, label] of [
+    ["busy", "Worker busy"],
+    ["offline", "Worker offline"],
+    ["unregistered", "No worker registered"],
+    ["error", "Worker status unknown"],
+    ["online", "Worker online"],
+  ]) {
+    availability = status;
+    await page.getByRole("button", { name: "Check worker" }).click();
+    await expect(page.getByText(label, { exact: true })).toBeVisible();
+  }
   await page.getByText("Open policies").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByText("New draft").click();
@@ -325,11 +377,58 @@ test("Policy editing, CSV import, upload, approval and restricted audit download
     mimeType: "application/pdf",
     buffer: sample,
   });
+  availability = "offline";
   await page.getByRole("button", { name: "Upload privately" }).click();
   await expect(page.getByText(entry.name)).toBeVisible();
+  await expect(page.locator(".job-progress")).toContainText(
+    "Worker offline · Queued",
+  );
+  const workspaceURL = page.url();
+  await page.close();
+  const demo = await context.newPage();
+  await demo.goto("/demo/");
+  await demo.getByRole("button", { name: /Budget shortfall/ }).click();
+  await expect(demo.locator("section")).toContainText("₹4,000");
+  await demo.close();
+  page = await context.newPage();
+  busyOnce.add(api + "/documents");
+  busyOnce.add(api + "/processing/status");
+  await page.goto(workspaceURL);
+  await expect(
+    page.getByText(/Recent files temporarily unavailable/),
+  ).toBeVisible();
+  await expect(page.getByText("Worker status unknown")).toBeVisible();
+  await expect(page.getByText(entry.name)).toBeVisible({ timeout: 8000 });
+  await expect(
+    page.getByText(/Recent files temporarily unavailable/),
+  ).toHaveCount(0);
+  expect(finalizations).toBe(1);
+  const progress = page.locator(".job-progress");
+  await expect(progress).toContainText("Worker offline · Queued");
+  stage = "retry_wait";
+  await page.reload();
+  await expect(progress).toContainText("automatic retry");
+  await expect(page.getByText("Retry processing")).toHaveCount(0);
+  stage = "failed";
+  await page.reload();
+  await page.getByRole("button", { name: /Retry processing/ }).click();
+  await expect(progress).toContainText("Worker offline · Queued");
   await page.getByText("Open inbox").click();
   const review = page.getByRole("dialog", { name: "Invoice review" });
-  await review.getByRole("button", { name: /example.pdf/ }).click();
+  const invoice = review.getByRole("button", { name: /example.pdf/ });
+  await expect(invoice).toBeDisabled();
+  await expect(invoice).toContainText("Worker offline · Queued");
+  availability = "busy";
+  stage = "extracting";
+  await expect(invoice).toContainText("Extracting fields and previews", {
+    timeout: 8000,
+  });
+  await expect(invoice).toBeDisabled();
+  availability = "online";
+  stage = "complete";
+  await expect(invoice).toContainText("Ready for review", { timeout: 8000 });
+  expect(finalizations).toBe(1);
+  await invoice.click();
   await review.locator('[name="po_number"]').focus();
   await expect(review.locator("mark")).toBeVisible();
   for (const [key, value] of Object.entries({

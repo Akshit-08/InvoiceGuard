@@ -84,6 +84,8 @@ def export(db: Session, org: UUID) -> Response:
         'invoice.'||action,document_id::text,revision,reason FROM ledgerflow.invoice_reviews WHERE organization_id=:org
     UNION ALL SELECT organization_id,created_at,request_key,actor::text,
         'shadow.'||kind,id::text,1,reason FROM ledgerflow.shadow_entries WHERE organization_id=:org
+    UNION ALL SELECT organization_id,created_at,request_key,actor::text,
+        'job.retry',job_id::text,after_attempt,reason_code FROM ledgerflow.job_replays WHERE organization_id=:org
     ORDER BY created_at,request_id,actor
     """),
         {"org": org},

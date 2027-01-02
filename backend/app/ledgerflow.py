@@ -26,9 +26,12 @@ from backend.app.modules.identity.access import (
 )
 from backend.app.modules.identity.authorization import authorize, failure
 from backend.app.modules.identity.models import Membership, MembershipEvent, Organization
+from backend.app.modules.jobs.routes import job_router
+from backend.app.modules.jobs.worker import worker_router
 from backend.app.modules.policies.routes import policy_router
 from backend.app.modules.procurement.routes import procurement_router
 from backend.app.modules.review.routes import review_router
+from backend.app.schemas.worker import WorkerConfig
 
 
 class Change(BaseModel):
@@ -48,26 +51,45 @@ def record(row: Membership | MembershipEvent) -> dict[str, Any]:
     }
 
 
+def runtime_engine(url: sa.URL) -> sa.Engine:
+    # Concurrent workspace reads and worker polls share this bounded, lazy pool.
+    # Fail checkout before the browser's shortest request deadline.
+    return sa.create_engine(
+        url.set(drivername="postgresql+psycopg"),
+        pool_pre_ping=True,
+        hide_parameters=True,
+        pool_size=3,
+        max_overflow=1,
+        pool_timeout=5,
+    )
+
+
 def create_app(
     engine: sa.Engine | None = None,
     verifier: TokenVerifier | None = None,
     storage: Storage | None = None,
+    worker: WorkerConfig | None = None,
 ) -> FastAPI:
     if engine is None:
         url = sa.engine.make_url(os.environ["LEDGERFLOW_RUNTIME_URL"])
         if url.drivername not in ("postgresql", "postgresql+psycopg") or not url.database:
             raise ValueError("A dedicated PostgreSQL runtime URL is required")
-        engine = sa.create_engine(
-            url.set(drivername="postgresql+psycopg"), pool_pre_ping=True, hide_parameters=True
-        )
+        engine = runtime_engine(url)
     verifier = verifier or TokenVerifier(os.environ["LEDGERFLOW_JWT_ISSUER"])
     with Session(engine) as db:
         check_runtime(db)
+        if not db.scalar(sa.text("SELECT to_regclass('ledgerflow.job_replays') IS NOT NULL")):
+            raise RuntimeError("Upgrade LedgerFlow to 0013_recovery before starting the API")
 
-    return _routes(engine, verifier, storage)
+    return _routes(engine, verifier, storage, worker)
 
 
-def _routes(engine: sa.Engine, verifier: TokenVerifier, storage: Storage | None) -> FastAPI:
+def _routes(
+    engine: sa.Engine,
+    verifier: TokenVerifier,
+    storage: Storage | None,
+    worker: WorkerConfig | None = None,
+) -> FastAPI:
     app = FastAPI(title="LedgerFlow", version="2.0")
     prefix = "/api/v2/orgs/{org_id}"
 
@@ -103,6 +125,14 @@ def _routes(engine: sa.Engine, verifier: TokenVerifier, storage: Storage | None)
         return http_error(
             request, failure(422, "INVALID_REQUEST", "Invalid parameters or request body")
         )
+
+    @app.exception_handler(sa.exc.TimeoutError)
+    def pool_busy(request: Request, exc: sa.exc.TimeoutError) -> JSONResponse:
+        response = http_error(
+            request, failure(503, "DATABASE_BUSY", "Database busy. Try again shortly.")
+        )
+        response.headers["Retry-After"] = "2"
+        return response
 
     @app.exception_handler(Exception)
     def server_error(request: Request, exc: Exception) -> JSONResponse:
@@ -254,7 +284,10 @@ def _routes(engine: sa.Engine, verifier: TokenVerifier, storage: Storage | None)
                 for e in db.scalars(query)
             ]
 
-    app.include_router(review_router(engine, authenticate, storage), prefix=prefix)
+    app.include_router(review_router(engine, authenticate), prefix=prefix)
+    if worker is not None:
+        app.include_router(worker_router(engine, storage, worker))
+    app.include_router(job_router(engine, authenticate, worker), prefix=prefix)
     app.include_router(document_router(engine, authenticate, storage), prefix=prefix)
     app.include_router(policy_router(engine, authenticate), prefix=prefix)
     app.include_router(procurement_router(engine, authenticate), prefix=prefix)

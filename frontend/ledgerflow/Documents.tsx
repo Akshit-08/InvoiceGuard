@@ -1,3 +1,6 @@
+import { canReplay, type Job, guidance, stageLabel } from "./processing";
+import { useProcessing } from "./useProcessing";
+import { WorkerAvailability } from "./WorkerAvailability";
 import { transfer } from "./transfer";
 import { useEffect, useState } from "react";
 
@@ -19,6 +22,7 @@ export function Documents({
   token: string;
   canUpload: boolean;
 }) {
+  const processing = useProcessing();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 5000);
@@ -26,6 +30,7 @@ export function Documents({
   }, []);
   const base = "/api/v2/orgs/" + org + "/documents";
   const [list, setList] = useState<Entry[]>();
+  const [listError, setListError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -35,24 +40,49 @@ export function Documents({
   const [done, setDone] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    fetch(base, {
-      headers: { Authorization: "Bearer " + token },
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
-    })
-      .then(async (r) => {
+    let timer: number | undefined;
+    let delay = 2000;
+    async function load() {
+      try {
+        const r = await fetch(base, {
+          headers: { Authorization: "Bearer " + token },
+          cache: "no-store",
+          redirect: "error",
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(15000),
+          ]),
+        });
+        if (controller.signal.aborted) return;
+        if (!r.ok && r.status < 500 && r.status !== 408 && r.status !== 429) {
+          setList(undefined);
+          setListError(
+            r.status === 401
+              ? "Session expired. Sign in again."
+              : "Cannot access documents. Check workspace access.",
+          );
+          return;
+        }
         if (!r.ok) throw new Error();
         const rows = await r.json();
-        if (!controller.signal.aborted) setList(rows);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setList(undefined);
-          setError("Cannot load documents. Refresh or sign in again.");
-        }
-      });
-    return () => controller.abort();
+        if (!Array.isArray(rows)) throw new Error();
+        if (controller.signal.aborted) return;
+        setList(rows);
+        setListError("");
+      } catch {
+        if (controller.signal.aborted) return;
+        setListError(
+          "Recent files temporarily unavailable. Retrying automatically.",
+        );
+        timer = window.setTimeout(load, delay);
+        delay = Math.min(30000, delay * 2);
+      }
+    }
+    void load();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
   }, [base, token, refresh]);
 
   async function request(path: string, method: string, body?: string) {
@@ -90,10 +120,43 @@ export function Documents({
       setRefresh((n) => n + 1);
     }
   }
+  async function retry(job: Job) {
+    setBusy("Requesting retry...");
+    try {
+      const response = await fetch(
+        "/api/v2/orgs/" +
+          org +
+          "/jobs/" +
+          encodeURIComponent(job.job_id) +
+          "/retry",
+        {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(15000),
+          headers: {
+            Authorization: "Bearer " + token,
+            "Content-Type": "application/json",
+            "Idempotency-Key": crypto.randomUUID(),
+          },
+          body: JSON.stringify({ expected_attempt: job.attempt_count }),
+        },
+      );
+      if (!response.ok) throw new Error();
+      setDone("Retry queued. You can follow progress below.");
+    } catch {
+      throw new Error(
+        "Could not confirm the retry. Refresh processing status before trying again.",
+      );
+    } finally {
+      processing.refresh();
+    }
+  }
+
   async function finish(id: string) {
     setBusy("Verifying file…");
     await request("/" + id + "/finalize", "POST");
-    setDone("File verified. An accountant can now open it in Invoice review.");
+    processing.refresh();
+    setDone("Upload verified. Processing is tracked below.");
     setFile(undefined);
     setKey("");
     setInputId((n) => n + 1);
@@ -149,6 +212,7 @@ export function Documents({
   return (
     <div className="documents">
       <h2>Private documents</h2>
+      <WorkerAvailability />
       {canUpload && (
         <form
           onSubmit={(e) => {
@@ -181,12 +245,13 @@ export function Documents({
         </form>
       )}
       {error && <p role="alert">{error}</p>}
+      {listError && <p role="status">{listError}</p>}
       <p role="status">
         {busy ||
           done ||
-          (!list && !error
+          (!list && !error && !listError
             ? "Loading documents…"
-            : list?.length === 0
+            : !listError && list?.length === 0
               ? "No documents yet."
               : "")}
       </p>
@@ -195,12 +260,14 @@ export function Documents({
         onClick={() => {
           setError("");
           setDone("");
+          processing.refresh();
           setRefresh((n) => n + 1);
         }}
       >
         Refresh recent files
       </button>
       {list?.map((row) => {
+        const job = processing.jobs.get(row.id);
         const pending =
           row.state === "pending" && Date.parse(row.expires_at) > now;
         return (
@@ -209,12 +276,42 @@ export function Documents({
             <small>
               {Math.ceil(row.size / 1000)} KB ·{" "}
               {row.state === "queued"
-                ? "Verified · ready for review"
+                ? "Verified"
                 : pending
                   ? "Pending until " +
                     new Date(row.expires_at).toLocaleTimeString()
                   : "Expired · upload again"}
             </small>
+            {row.state === "queued" && (
+              <div
+                className="job-progress"
+                data-stage={job?.status}
+                role="status"
+              >
+                <b>{stageLabel(job, processing.state)}</b>
+                {job && (
+                  <>
+                    <small>
+                      Updated {new Date(job.updated_at).toLocaleString()}
+                      {job.attempt_count > 0 &&
+                        " · Attempt " + job.attempt_count}
+                    </small>
+                    {guidance(job, processing.state) && (
+                      <span>{guidance(job, processing.state)}</span>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+            {row.state === "queued" && canUpload && job && canReplay(job) && (
+              <button
+                disabled={!!busy}
+                aria-label={"Retry processing " + row.name}
+                onClick={() => void run(() => retry(job))}
+              >
+                Retry processing
+              </button>
+            )}
             {pending && canUpload && (
               <button
                 disabled={!!busy}

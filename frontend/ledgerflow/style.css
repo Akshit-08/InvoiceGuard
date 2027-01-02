@@ -24,9 +24,18 @@ main {
 }
 header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
   align-items: center;
   justify-content: space-between;
   padding: 28px 5%;
+}
+.demo-link {
+  margin-left: auto;
+  font-size: 14px;
+  padding: 9px 12px;
+  border: 1px solid #b7cec6;
+  border-radius: 9px;
 }
 a,
 button {
@@ -399,4 +408,61 @@ form [role="alert"] {
   .policies .policy-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.worker-availability {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+.worker-availability span {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: #485c5a;
+}
+.worker-availability span::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.worker-availability [data-state="online"] {
+  color: var(--green);
+}
+.worker-availability [data-state="busy"] {
+  color: #195d96;
+}
+.worker-availability [data-state="offline"] {
+  color: #99430b;
+}
+
+.job-progress {
+  display: grid;
+  gap: 4px;
+  border-left: 3px solid #48799d;
+  padding: 4px 12px;
+  font-size: 14px;
+  color: #244960;
+}
+.job-progress small {
+  color: #48635d;
+}
+.job-progress[data-stage="complete"] {
+  color: var(--green);
+  border-color: currentColor;
+}
+.job-progress[data-stage="failed"] {
+  color: #943126;
+  border-color: currentColor;
+}
+.rv .rv-row:disabled {
+  cursor: default;
+  color: #415853;
+  opacity: 1;
+  background: #f1f4f3;
 }

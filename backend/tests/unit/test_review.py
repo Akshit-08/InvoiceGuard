@@ -7,7 +7,8 @@ from typing import Any
 import pytest
 
 from backend.app.modules.review.domain import Claim, candidates, compare
-from backend.app.modules.review.extract import extract
+from backend.app.workers.extract import propose
+from backend.app.workers.runner import process
 
 ROOT = Path(__file__).resolve().parents[3] / "data/samples/ledgerflow"
 DATA = json.loads((ROOT / "records.json").read_text())
@@ -105,7 +106,9 @@ def test_linkage_and_tax() -> None:
 
 
 def test_original_pdf() -> None:
-    fields = extract((ROOT / "atlas-INV-49.pdf").read_bytes(), "application/pdf")["fields"]
+    fields = process((ROOT / "atlas-INV-49.pdf").read_bytes(), "application/pdf").model_dump()[
+        "fields"
+    ]
     assert fields["po_number"]["value"] == "PO-101"
     assert fields["lines.0.sku"]["value"] == "CHAIR-1"
     assert fields["invoice_date"]["value"] == "2027-01-15"
@@ -113,10 +116,8 @@ def test_original_pdf() -> None:
     assert all(f["page"] == 0 and all(0 <= v <= 1 for v in f["bbox"]) for f in fields.values())
 
 
-def test_compact_ocr_total(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.modules.review import extract as reader
+def test_compact_ocr_total() -> None:
 
     compact = [[["GrandTotal:INR52,000.00", [0.4, 0.6, 0.8, 0.7], 0.83, "ocr"]]]
-    monkeypatch.setattr(reader, "decode", lambda *args: json.dumps(compact).encode())
-    amount = reader.extract(b"scan", "image/png")["fields"]["total"]
+    amount = propose(compact)["fields"]["total"]
     assert amount["value"] == "52000.00" and amount["conf"] == 0.83

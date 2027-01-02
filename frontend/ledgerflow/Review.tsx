@@ -8,6 +8,8 @@ import {
   type Comparison,
   type EvidenceField,
 } from "./reviewModel";
+import { useProcessing } from "./useProcessing";
+import { stageLabel } from "./processing";
 import "./review.css";
 
 type Props = { base: string; roles: string[]; token: string };
@@ -614,6 +616,7 @@ function Finance({
 
 export default function Review({ base, token, roles }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const processing = useProcessing();
   const [inbox, setInbox] = useState<Invoice[]>([]);
   const [records, setRecords] = useState<Records>();
   const [moves, setMoves] = useState<Move[]>([]);
@@ -656,6 +659,7 @@ export default function Review({ base, token, roles }: Props) {
     setId(target);
     try {
       if (!target) {
+        processing.refresh();
         setInbox(await api(base, token, "/invoices"));
         if (finance) {
           setRecords(await api(base, token, "/procurement"));
@@ -804,21 +808,32 @@ export default function Review({ base, token, roles }: Props) {
                     : "No invoices available for review."}
                 </p>
               )}
-              {inbox.map((row) => (
-                <button
-                  className="rv-row"
-                  key={row.id}
-                  onClick={() => void load(row.id)}
-                >
-                  <b>{row.name}</b>
-                  <span>
-                    {row.expires_at && Date.parse(row.expires_at) <= now
-                      ? "expired"
-                      : status(row.status)}
-                  </span>
-                  <time>{new Date(row.updated).toLocaleString()}</time>
-                </button>
-              ))}
+              {inbox.map((row) => {
+                const job = processing.jobs.get(row.id);
+                const awaiting = row.status === "verified";
+                return (
+                  <button
+                    className="rv-row"
+                    disabled={awaiting && job?.status !== "complete"}
+                    key={row.id}
+                    onClick={() => void load(row.id)}
+                  >
+                    <b>{row.name}</b>
+                    <span>
+                      {awaiting
+                        ? stageLabel(job, processing.state)
+                        : row.expires_at && Date.parse(row.expires_at) <= now
+                          ? "expired"
+                          : status(row.status)}
+                    </span>
+                    <time>
+                      {new Date(
+                        awaiting && job ? job.updated_at : row.updated,
+                      ).toLocaleString()}
+                    </time>
+                  </button>
+                );
+              })}
             </>
           ) : (
             v && (

@@ -54,6 +54,12 @@ def provider(store: Storage | None) -> Iterator[Storage]:
         yield store
     except FileNotFoundError:
         raise failure(409, "MISSING", "Upload incomplete. Retry the transfer.") from None
+    except httpx.HTTPStatusError as exc:
+        error = failure(503, "STORAGE", "Storage unavailable. Retry later.")
+        delay = exc.response.headers.get("retry-after")
+        if delay and len(delay) <= 64 and delay.isascii() and delay.isprintable():
+            error.headers = {"Retry-After": delay}
+        raise error from None
     except (OSError, httpx.HTTPError, Unavailable, ValueError):
         raise failure(503, "STORAGE", "Storage unavailable. Retry later.") from None
 

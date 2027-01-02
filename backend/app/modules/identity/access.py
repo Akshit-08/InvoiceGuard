@@ -90,6 +90,7 @@ def check_runtime(session: Session) -> None:
           AND NOT has_schema_privilege('ledgerflow','CREATE')
           AND NOT EXISTS (SELECT FROM pg_class c WHERE c.relnamespace='ledgerflow'::regnamespace
              AND c.relkind='r' AND c.relname<>'alembic_version' AND NOT row_security_active(c.oid))
+          AND row_security_active('ledgerflow.jobs')
           AND row_security_active('ledgerflow.po_revisions')
           AND row_security_active('ledgerflow.document_events')
           AND row_security_active('ledgerflow.documents')
