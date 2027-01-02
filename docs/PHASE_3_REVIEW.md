@@ -6,7 +6,7 @@ LedgerFlow compares a supplier's claim with the approved order, net receipts, co
 
 ## Upgrade the existing development project
 
-Stop the API. From the repository root, run the following PowerShell commands one at a time. Stop on any error. Keep the existing Supabase project, accounts, private bucket and restricted login. The full development environment already includes PyMuPDF and RapidFuzz. If you previously installed only the identity requirements, refresh them with `& $py -m pip install -r backend/requirements-identity.txt` after assigning $py. For local OCR use the full backend requirements.
+Stop the API. From the repository root, run the following PowerShell commands one at a time. Stop on any error. Keep the existing Supabase project, accounts, private bucket and restricted login. For extraction and previews use the full backend requirements or the [separate API and worker environments](PHASE_4_PROCESSING.md). The identity requirements alone no longer include the PDF renderer.
 
 ```powershell
 $py = ".\.venv\lf001\source\.venv\Scripts\python.exe"
@@ -14,7 +14,7 @@ $py = ".\.venv\lf001\source\.venv\Scripts\python.exe"
 & $py -m scripts.ledgerflow_supabase serve-storage
 ```
 
-Confirm the development project and privately supply the owner password for the upgrade. Expect `Invoice review schema ready (0009_reviews).` Use the existing backend secret and restricted runtime password for serve-storage. In a second terminal run `npm run dev:ledgerflow --workspace frontend`. Open [LedgerFlow](http://localhost:5174/login) and refresh or sign in again.
+Confirm the development project and privately supply the owner password for the upgrade. The current script includes [Phase 4.3](PHASE_4_WORKER.md) and prints `Heartbeat schema ready (0012_heartbeats).` Use the existing backend secret and restricted runtime password for serve-storage. In a second terminal run `npm run dev:ledgerflow --workspace frontend`. Open [LedgerFlow](http://localhost:5174/login) and refresh or sign in again.
 
 ## Prepare Atlas
 

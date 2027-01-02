@@ -166,3 +166,25 @@ Use the existing verified document UUID for invoice review. Run text extraction 
 Use one immutable snapshot per revision with actor, source hash, reason, exact input evidence, selected policy and result. Derive simulated commitments from the latest revision for each invoice. The workspace transaction lock also protects receipts, policy publication and budget changes. Recheck at submission and approval, excluding the current reservation. An obsolete approval attempt appends a new evaluation and returns a conflict. Pending requests expire 24 hours after submission. The stored deadline determines availability without a background service. Approval is internal simulation only. Reversals append a record and restore availability. More granular locking and load testing remain Phase 7 work.
 
 Only an accountant edits or submits. Separate managers or finance heads decide according to the active rule. The source is made available to approvers after submission. Admins retain scoped audit exports. A security-invoker lookup keeps cleanup independent of permissions on invoice history. The shadow ledger accepts prior spending and explicit adjustments from finance, independent of supplier uploads.
+
+## Phase 4 · Local worker and durable queue
+
+Defer Modal because payment enrollment is unavailable. Use PostgreSQL and a laptop-hosted Docker worker that initiates outbound requests. Live processing pauses while the worker is offline. An independently hosted API can still accept durable jobs once the queue is implemented. Provide a read-only precomputed demo for visitors. Cloud execution with the laptop off remains a separate, unverified capability.
+
+Block 4.1 separates stateless CPU operations from the API using a versioned result and a replaceable local subprocess adapter. Keep Phase 3 requests synchronous until the queue and saved results exist. Retain Pillow and pypdf for the existing upload validation subprocess. The API continues to authorize access and own all financial decisions.
+
+Block 4.2 uses a PostgreSQL trigger on the first assignment of a document job ID. Existing application versions that finalize a document through this transition also enqueue it after migration. The restricted runtime has no direct queue writes. A fixed-search-path trigger function inserts only data drawn from the verified document. Reuse the document reservation key within workspace, creator and operation. Each immutable upload begins at document revision 1. Human review revisions do not change source bytes or create jobs. Backfill every verified document, including reviewed ones, without touching earlier review snapshots. Do not infer completed worker runs from synchronous review history.
+
+## Phase 4.3 · Workspace-paired Docker worker
+
+Choose one workspace explicitly during pairing. A persistent random credential identifies the dispatcher to the API. Each claim gets a distinct 120-second lease. The API proxies only the claimed source and checks the digest. This keeps storage credentials and reusable URLs out of the container. The worker runs bounded child processes and the API accepts only the current attempt and matching input version.
+
+Keep one immutable result with field evidence and PNG pages in PostgreSQL under review access policies. This allows atomic completion without a second storage write. It increases database usage, so measure growth before expanding beyond synthetic workspaces. Prefer saved results while retaining the local fallback until the status UI ships. Human review and financial decisions stay in the API.
+
+## Phase 4.6 | Recovery
+
+Keep retry timing, attempt ownership and replay audit in PostgreSQL. Sweep up to 100 due jobs per workspace with skip-locked selection. The paired dispatcher requests a sweep on startup and every 30 seconds. A separate optional restricted-login watcher can also run with the API and worker stopped. Keep cloud scheduling deferred during local development. Allow existing upload roles to replay only failed transient attempts with an expected attempt number and idempotency key. Store the original failure code instead of free-form invoice details.
+
+## Phase 4.7 | Independent demo page
+
+Serve /demo/ as a separate Vite HTML entry. Full-page navigation keeps the workspace authentication client and processing poller out of the demo. Use precomputed fictional examples and component-local selection. Reset only changes the selected example. No shared demo login, anonymous write route or database reset is needed.

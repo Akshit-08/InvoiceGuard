@@ -591,3 +591,79 @@ Implemented [the Phase 3 review walkthrough](PHASE_3_REVIEW.md), migration 0009_
 A disposable checkout passed all 204 backend tests with a local Docker PostgreSQL 17 instance. This included 20 reference answers and a PDF-to-audit scenario exercising two simultaneous requests, superseded policy, receipt reversal, budget coverage, repeated approval and explicit reversal. The cleanup worker retained no read access to the review table. All 23 frontend tests, TypeScript build, Oxlint, Ruff, API contract checks and Chrome workflow with simulated services passed. A separate rasterization of the fixture confirmed OCR read PO-101, CHAIR-1 and the total. The test container was stopped.
 
 The operator confirmed the Supabase upgrade to 0009_reviews and all five hosted checks passed. The Atlas walkthrough covered invoice verification, comparison against buyer records and policy, a return and resubmission, simulated approval and audit history. Cloud jobs, broader layout coverage, legal tax validation and live payments remain outside this phase.
+
+## Phase 4 · Original plan
+
+Proposed a portable local Docker worker, durable PostgreSQL jobs, heartbeat-based availability and a read-only synthetic demo to replace synchronous extraction during review. Modal and laptop-off cloud processing were deferred.
+
+## Phase 4 · Block 4.1 · Locally verified
+
+Updated the [blueprint](LEDGERFLOW_BLUEPRINT.md#phase-4-delivery-blocks) and documented [API and worker setup](PHASE_4_PROCESSING.md). The review API uses a replaceable synchronous subprocess adapter for extraction and previews. A portable runner returns versioned field evidence. Financial decisions and access checks stay in the API. No migration, remote change or persistent service was needed.
+
+All 210 backend tests passed in an isolated copy with temporary PostgreSQL 17. The database container was stopped. All 23 frontend tests, LedgerFlow build, Ruff and OpenAPI comparison passed. The clean API environment and a separate worker assembled from locally installed packages passed dependency checks and the Atlas PDF, preview and OCR smoke check. The slow redundant worker download was stopped. A fresh worker install is covered by the new Linux CI step and remains unverified remotely. Block 4.2 will introduce durable PostgreSQL jobs.
+
+## Phase 4 · Block 4.2 · Locally verified
+
+Added [queue setup and verification](PHASE_4_QUEUE.md), migration 0010_jobs, workspace-scoped job and event routes, generated contracts and updated operator grants. The migration preserves existing verified job IDs. The first job ID assignment now commits queue state, request mapping, initial event, outbox entry and document verification atomically.
+
+All 212 backend tests passed in an isolated copy with PostgreSQL 17, including concurrent finalization, forced rollback, tenant isolation, upgrade and downgrade protection. A focused rerun verified the single-active-attempt index and a subsequent attempt after closure. Test containers were stopped. All 23 frontend tests, LedgerFlow production build, Ruff, API snapshot and generated type checks passed. Hosted upgrade and GitHub CI remain pending. Processing still runs synchronously during review. The Docker dispatcher follows in Block 4.3.
+
+**Block 4.2 hosted closure.** The operator confirmed the Supabase upgrade and all five queue counts matched before dispatch.
+
+The Block 4.3 walkthrough now identifies the upload controls, permitted roles and Atlas PDF for hosted verification.
+
+## Phase 4 · Block 4.3 · Locally verified
+
+Implemented [the local Docker worker](PHASE_4_WORKER.md), migration 0011_worker, optional workspace pairing, outbound polling, lease renewal, per-attempt source access and atomic extraction and preview persistence. Review routes use saved evidence even with the worker stopped. Prior review snapshots remain intact.
+
+All 214 backend tests passed with disposable PostgreSQL 17. A separate real Docker Desktop Compose run processed a synthetic invoice over HTTP through a temporary API. Network-disabled container checks passed native PDF extraction and raster OCR. Both Compose configurations validated. All 23 frontend tests, production build, Ruff and contract checks passed. After an interrupted dependency download, the headless image was built from 26 checksum-verified Linux wheels. Remote CI, native macOS and Linux runs and hosted 0011_worker pairing are unverified. No persistent worker was started. Heartbeat, UI polling and abandoned lease recovery remain in Blocks 4.4–4.6.
+
+**Block 4.3 hosted processing verified.** After a synthetic upload, the operator shared Docker completion logs and Supabase results for Atlas Demo. All four jobs completed on their first attempt with four saved results. Offline review was tested locally. Hosted offline review and GitHub CI remain unverified.
+
+## Phase 4 · Block 4.4 · Locally verified
+
+Implemented [worker availability](PHASE_4_HEARTBEAT.md) with migration 0012_heartbeats, server time, a separate 30-second pulse, 90-second expiry, lease-derived busy state and a status control under Private documents. A timed Docker Desktop test observed startup and periodic heartbeats against a disposable local API and PostgreSQL instance. Expiry and reconnect were tested using a backdated heartbeat.
+
+All 216 backend tests and 23 frontend tests passed. Ruff, frontend lint, API snapshot, generated types, production build and the Chrome scenario with simulated services passed. The new local image is built. The operator's existing container was left running unchanged. Supabase upgrade, container recreation, hosted verification and remote CI remain pending.
+
+**Block 4.4 hosted closure.** The operator confirmed all three checks passed for online, offline and reconnection.
+
+## Phase 4 · Block 4.5 · Locally verified
+
+Added [live processing status and review integration](PHASE_4_REVIEW_INTEGRATION.md), workspace-scoped batch polling, failure guidance, automatic refresh and saved-evidence gating. Existing decisions remain accessible. No schema or worker changes were needed.
+
+All 216 backend tests passed with disposable PostgreSQL, including the worker-backed PDF review workflow, tenant checks and blocked early evidence requests. All 27 frontend tests, production build, focused Oxlint and Ruff passed. Chrome with simulated services verified offline queuing, reload, blocked review, automatic progress and completion after one upload. Hosted verification and remote CI remain pending. Interrupted job recovery follows in Block 4.6.
+
+**Block 4.5 hosted closure.** The operator confirmed all four checks A through D passed.
+
+## Phase 4 · Block 4.6 · Locally verified
+
+[Recovery and manual retry](PHASE_4_RECOVERY.md) adds migration 0013_recovery, a protected sweep on startup and every 30 seconds, an optional independent recovery process, bounded retries, outbox repair, and audited replay from Private documents. Existing lease renewal and completion checks reject stale attempts.
+
+All 221 backend tests passed on disposable PostgreSQL. A separate Docker run recovered a simulated expired claim on attempt two. All 27 frontend tests, production build, Chrome walkthrough with simulated services, focused Oxlint, Ruff and contract checks passed. Hosted upgrade, checks A through D and remote CI remain pending. No hosted scheduler was configured. Block 4.7 covers the precomputed demo.
+
+**Block 4.6 hosted closure.** The operator confirmed all four checks A through D passed.
+
+## Phase 4 · Block 4.7 · Locally verified
+
+Added the [read-only demo](PHASE_4_DEMO.md) at /demo/ and a header link. Four fictional examples show human review, receipt and budget holds, and a policy escalation. The page has a separate entry and no connection to workspace authentication, the API or the worker.
+
+All 31 frontend tests, three Chrome walkthroughs, focused Oxlint and the production build passed. Checked production desktop and mobile layouts with only static demo dependencies available. The demo test blocks API and external requests, detects browser storage access and exercises switching and reset offline. No backend changes or migrations. Public deployment and remote CI remain unverified. Next is Block 4.8 verification.
+
+**Block 4.7 closure.** The operator confirmed all four local demo checks A through D passed, including access with the API and worker stopped. Public hosting remains separate.
+
+## Phase 4 · Block 4.8 · Local verification
+
+Added a [reproducible Docker rehearsal and verification report](PHASE_4_VERIFICATION.md). The test launches its own disposable PostgreSQL, synthetic identity provider and API, interrupts a separate worker after claim and after commit, verifies restricted recovery during simulated API unavailability and checks the workspace document quota. Each of 18 accepted jobs produced one result. Benchmarked cold PDF and scan inputs and warm batches of five and ten. The browser rehearsal now closes the workspace tab, explores the independent demo and reopens the queue.
+
+All 221 regular backend tests, 31 frontend tests and three Chrome tests passed. The dedicated Docker rehearsal also passed. Production build, contract checks, Ruff and focused Oxlint passed. The Supabase usage dashboard was within the Free allowances. Independent hosting, hosted load and wake-up verification and GitHub CI are separate release checks. No schema changes or cloud configuration changes.
+
+## LedgerFlow workspace connection recovery
+
+The live terminal showed a SQLAlchemy QueuePool timeout after 30 seconds with one connection and no overflow. The Supabase launcher and API now share a lazy pool with three persistent slots, one overflow slot and a five-second checkout limit. Pool timeouts return a sanitized 503. The document list and worker status retry temporary read failures with backoff. The Docker rehearsal now uses the shared API pool.
+
+All 222 backend tests passed including a PostgreSQL contention test that occupies two connections, exercises document access and heartbeats, exhausts all four slots and checks recovery. All 31 frontend tests, the production build, three Chrome walkthroughs, Ruff and focused Oxlint passed. Chrome exercised simultaneous 503 responses and automatic recovery without a duplicate upload. The Docker heartbeat and recovery regression checks also passed.
+
+## Phase 4 · Durable asynchronous processing — completed 2 January 2027
+
+The operator restarted the patched backend and confirmed the workspace was working normally. This closes blocks 4.1 through 4.8 for the local Docker architecture. The [verification report](PHASE_4_VERIFICATION.md) records recovery, isolation, performance and hosting checks. Independent hosting and laptop-off processing remain deferred. Phase 5 covers policy retrieval and citations.

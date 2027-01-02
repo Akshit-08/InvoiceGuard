@@ -1,8 +1,8 @@
-# LedgerFlow | Engineering blueprint v1.0
+# LedgerFlow | Engineering blueprint v1.1
 
 | Decision | Scope |
 |---|---|
-| Status | Design baseline before implementation · 30 December 2026 · InvoiceGuard commit `dc29f66` |
+| Status | Phase 4 complete · Local Docker worker · 2 January 2027 · Original baseline `dc29f66` |
 | Product | Purchase-to-invoice reconciliation and human review for Indian businesses |
 | First release | Independently demonstrable portfolio application using fictional data |
 | Second release | Controlled, read-only comparison against one business's existing process |
@@ -24,7 +24,7 @@ Retain that exact notice on every screen, finding and report, including exports 
 | Release | Included | Explicitly outside scope |
 |---|---|---|
 | Core vertical slice | Tenant sign-in, vendor, approved order, receipt, budget, invoice extraction and corrections, deterministic checks, routed human decision and history | LLM dependency, autonomous action, production data |
-| Portfolio | Two sample organizations, asynchronous cloud execution, evidence viewer, policy retrieval, bounded investigation, CSV export, reproducible tests and benchmarks | Live financial integrations, commercial uptime assurances |
+| Portfolio | Two sample organizations, durable queued processing with a local worker, evidence viewer, policy retrieval, bounded investigation, CSV export, reproducible tests and benchmarks | Live financial integrations, commercial uptime assurances |
 | Business pilot | Authorized workspace, shadow comparison, monitored recovery, onboarding, support, retention and deletion | Payments, ledger postings, automatic supplier communications or changes to bank records |
 | Later, validated by demand | Read-only ERPNext sync, multiple POs on one bill, service acceptance, credit notes, multi-currency, delegated approvals | Building a general ledger, tax filing or a full ERP |
 
@@ -53,10 +53,11 @@ flowchart TD
     UI -->|Signed upload| STORE["Private Supabase Storage"]
     API -->|Scoped transactions| DB[("PostgreSQL and pgvector")]
     API -->|Authorize file access| STORE
-    API -->|Dispatch committed job ID| WORK["Local subprocess or Modal CPU function"]
+    WORK["Portable CPU worker in local Docker"] -->|Outbound polling and heartbeat| API
+    UI --> DEMO["Read-only precomputed synthetic demo"]
     SWEEP["Scheduled recovery"] -->|Retry due jobs| API
     WORK -->|Claim lease and submit result| API
-    WORK -->|Short-lived read grant| STORE
+    WORK -->|Lease-scoped source request| API
     API --> RULES["Matching, budgets and approvals"]
     RULES --> DB
     API --> AI["Optional investigation"]
@@ -69,11 +70,11 @@ flowchart TD
 ### Request and job lifecycle
 
 1. API validates membership, file limits and quota, creates a document ID and grants upload to one generated object path. Browser uploads directly. Finalization checks object identity and size. Delete abandoned uploads on a schedule.
-2. Commit document metadata, job and dispatch-outbox row in one transaction. Return HTTP 202 with document and job IDs. Dispatch immediately after commit. A failed provider call leaves a durable pending row.
-3. Worker takes an atomic lease on a specific job and attempt, obtains a fresh file grant and verifies bytes, type, page count and pixel limits in isolation. Extract embedded text first, OCR only pages that need it, retain token evidence, normalize fields and return versioned results.
+2. Commit document metadata, job and dispatch-outbox row in one transaction. Return HTTP 202 with document and job IDs. Make committed work available to the local dispatcher through an authenticated claim endpoint. Pending rows survive a disconnected worker.
+3. Worker takes an atomic lease on a specific job and attempt. The API checks the lease and proxies the source from private storage. The worker verifies bytes, type, page count and pixel limits in isolation. Extract embedded text first, OCR only pages that need it, retain token evidence, normalize fields and return versioned results with page previews.
 4. API verifies lease, input version and result schema. Commit once. Resolve vendor and PO inside the tenant. Fetch only relevant prior records, then run reconciliation and optional risk analysis. Any ML stage needing history receives a bounded snapshot scoped to that job.
 5. Save findings and next steps. Optional investigation can fail separately. UI polls the status route with backoff while open. SSE can later stream persisted events. Closing the tab cannot cancel a committed job.
-6. Recover undispatched jobs and expired leases through a protected scheduled sweep, for example [Supabase Cron](https://supabase.com/docs/guides/cron) invoking an authenticated endpoint only when work is due. Test this while Railway is asleep. Local mode uses a separate dispatcher process. Never depend on an in-memory timer in a sleeping web service.
+6. Recover undispatched jobs and expired leases through a protected scheduled sweep, for example [Supabase Cron](https://supabase.com/docs/guides/cron) invoking an authenticated endpoint only when work is due. For local development, the optional recover-watch process runs the database sweep directly while the API is stopped. Test hosted scheduling while Railway is asleep when deploying there. The local dispatcher also requests recovery at startup and periodically. Recovery can requeue work while the worker is offline. CPU processing resumes only when a worker returns. Never depend on an in-memory timer in a sleeping web service.
 
 **Delivery semantics.** Assume at-least-once delivery. Unique job key includes organization, document revision, operation and pipeline version. Use row locks with skip-locked selection, renewable leases, attempt numbers and compare-and-set completion. Ignore late results from expired attempts. Retry transient errors twice with exponential backoff and jitter. Respect provider retry headers. Corrupt files and missing evidence go to human action. Persist exhausted attempts and allow an authorized, audited replay. Avoid multiplying provider and application retries.
 
@@ -93,23 +94,38 @@ flowchart TD
 | Identity and persistence | Supabase Auth, PostgreSQL, private Storage, pgvector | One managed development stack. Local Postgres with pgvector, filesystem adapter and isolated test identities for offline fixtures. |
 | Documents | Existing PyMuPDF, RapidOCR, ONNX Runtime, Pillow and extraction adapters | Preserve normalized boxes and page references. Verify parser licensing and sandboxing before public use. |
 | Matching and risk | Decimal, RapidFuzz, current rules, optional XGBoost and SHAP | Explain financial discrepancies independently of model scores. Keep PyTorch and Transformers out of default images unless benchmarked. |
-| Jobs | Postgres outbox and state, local process or Modal asynchronous CPU function | Same worker contract. No hosted Redis, Celery, Kafka or Kubernetes dependency. |
+| Jobs | PostgreSQL job table and outbox, portable Docker CPU worker | Same worker contract. No hosted Redis, Celery, Kafka or Kubernetes dependency. |
 | Retrieval | PostgreSQL full-text search plus pgvector, local FastEmbed in worker, reciprocal rank fusion | Compare against keyword-only search. Pin model, embedding dimensions and index versions. |
 | AI | Groq free allowance via provider interface, deterministic templates by default | Optional LangGraph only when resumable branching warrants it. No required model call for a decision. |
 | Quality | Ruff, pytest, Vitest, Playwright, Locust, GitHub Actions | Run fast checks on PRs, benchmark separately on controlled fixtures. |
-| Operations | Structured JSON logs, OpenTelemetry, local Prometheus and Grafana, Docker Compose | Pull operational views from persisted data. No requirement to keep a laptop online for processing. |
+| Operations | Structured JSON logs, OpenTelemetry, local Prometheus and Grafana, Docker Compose | Pull operational views from persisted data. Live processing requires the laptop, Docker and connectivity. Measure idle polling and API wake-ups. |
 
 ### Environments and budget
 
 | Environment | Deployment | Data and availability |
 |---|---|---|
 | Development | Docker Compose, local worker, mock AI, local fixtures | Can demonstrate core workflow offline. Dev authentication shortcuts must fail closed outside local mode. |
-| Portfolio | Vercel frontend, Railway lightweight API, Supabase, Modal when enabled, Groq optional | Synthetic data only. Seeded read-only scenario survives worker outages. Display live availability and quota status. |
+| Portfolio | Vercel frontend, Railway lightweight API, Supabase, local Docker worker, Groq optional | Synthetic data only. Seeded read-only scenario survives worker outages. Display live availability and quota status. |
 | Business pilot | Separate commercial-use-eligible environment and credentials, approved data locations, tested backups and provider agreements | Customer-approved data only after release gates. Budget and reliability requirements agreed before onboarding. |
 
 Target ₹0 for development and the portfolio within allowances. Never auto-upgrade. No paid plan or card enrollment is authorized by this blueprint. [Railway Free](https://docs.railway.com/pricing/free-plan) has a 0.5 GB service limit. Target API peak RSS below 400 MB under representative traffic. Verify cold starts, storage and egress against [Supabase quotas](https://supabase.com/pricing). Review [Vercel Hobby terms](https://vercel.com/legal/terms) before any business use.
 
-[Modal billing](https://modal.com/docs/guide/billing) requires a payment method. Enable it only after confirming available credits, [workspace controls](https://modal.com/docs/guide/budgets) and effective zero out-of-pocket exposure with the account owner. Start with one CPU core, 4 GiB, max two containers, zero warm containers and 300-second timeout. Benchmark before tuning. Keep a margin below available credits and disable new processing if safe spending controls cannot be established. Without an enabled cloud worker, label the public experience as a seeded demo. No claim of continuous free processing.
+Modal is deferred because payment enrollment is unavailable. Phase 4 requires no provider adapter or cloud compute account. Keep the processing contract portable. The worker initiates outbound requests with restricted credentials. Never expose an inbound port on the laptop. Start with one concurrent job and benchmark resource limits before tuning.
+
+### Phase 4 delivery blocks
+
+**Completed 2 January 2027.** Blocks 4.1–4.8 passed local verification. The operator confirmed recent files and worker status recovered after restarting the patched API. See the [verification report](PHASE_4_VERIFICATION.md). Independent hosting and laptop-off processing remain deferred.
+
+| Block | Deliverable and verification |
+|---|---|
+| [4.1 · Dependency separation](PHASE_4_PROCESSING.md) | Split API and worker environments. Verify native PDF, OCR, previews, versioned evidence and the Phase 3 contract. The temporary local adapter still waits for a subprocess. |
+| [4.2 · Durable queue](PHASE_4_QUEUE.md) | Preserve verified IDs. Commit a job, initial event, request mapping and outbox row with verification. Record attempts only when claimed. Test rollback, duplicate requests and tenant isolation. |
+| [4.3 · Docker worker](PHASE_4_WORKER.md) | Run the portable processor through an outbound dispatcher with workspace pairing and per-attempt leases. Persist extraction and previews for authorized review when the worker is offline. |
+| [4.4 · Availability](PHASE_4_HEARTBEAT.md) | Record heartbeats using server time. Start with 30-second updates and 90-second expiry. Distinguish online, busy, offline, unregistered and unknown. Tune after measurement. |
+| [4.5 · Review integration](PHASE_4_REVIEW_INTEGRATION.md) | Replace synchronous extraction with persisted results. Poll status with backoff. Show “Worker offline · Queued” after durable acceptance. Preserve progress across browser restarts. |
+| [4.6 · Recovery](PHASE_4_RECOVERY.md) | Renew leases, retry transient errors, reject stale results, recover abandoned attempts and audit manual replay. Test shutdown and reconnect. |
+| [4.7 · Precomputed demo](PHASE_4_DEMO.md) | Publish clearly labeled, read-only fictional scenarios isolated from live accounts. Cover clean matching, quantity, price and budget or policy exceptions without a worker. |
+| [4.8 · Verification](PHASE_4_VERIFICATION.md) | Rehearse recovery and tenant isolation, measure cold and warm performance, check hosting quotas and document setup. Independent hosting is required for access while the laptop is off. |
 
 ## 5. Repository layout
 
@@ -137,7 +153,7 @@ InvoiceGuard/
 │   │   │   └── audit/               # Append-only events and exports
 │   │   ├── services/                # Existing readers, extraction, engines, fusion
 │   │   ├── adapters/                # Auth, storage, Groq and vector implementations
-│   │   ├── workers/                 # Shared job runner, local and Modal entrypoints
+│   │   ├── workers/                 # Portable runner, local adapter and dispatcher
 │   │   ├── schemas/                 # Shared Field[T] and versioned job contracts
 │   │   └── models/                  # Existing entities during migration
 │   ├── migrations/                  # Alembic revisions including grants and RLS
@@ -172,7 +188,7 @@ Use UUIDs, UTC timestamps, organization timezone for business dates, explicit cu
 | Finance | budgets, budget_entries, reservations. Entries record allocation, adjustment, reserve, release, spend or reversal. Unique business event ID prevents double posting. |
 | Policies | policies, policy_versions, rules, chunks, embeddings. Store source hash, section, page, validity interval, scope, approving actor and embedding model version. |
 | Decisions | review_cases, approval_steps, decisions, investigations, tool_calls, evidence_refs, audit_events. Decisions reference an immutable reconciliation run and actor. No overwriting prior decisions. |
-| Operations | jobs, job_attempts, job_events, outbox, idempotency_records. Index ready time and status. Enforce unique request keys within tenant and operation. |
+| Operations | jobs, job_attempts, job_events, job_results, outbox, worker_heartbeats, idempotency_records. Index ready time and status. Enforce unique request keys within tenant and operation. |
 
 **Tenant invariant.** Every organization-owned table has a required organization ID. Use composite foreign keys including organization ID so a child cannot reference another tenant's record. Authenticate with [verified Supabase JWTs](https://supabase.com/docs/guides/auth/jwts), validate issuer, audience and expiry, then resolve active membership server-side. Use a non-owner runtime DB role without RLS bypass. Bind verified user and tenant context transaction-locally for pooled connections. Implement [row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security) with read and write policies. Test missing context, reused connections, revoked memberships, storage paths, search results and export routes. Never accept an actor name from a request body.
 
@@ -235,7 +251,9 @@ Prefix `/api/v2/orgs/{org_id}`. Organization ID is a requested workspace, never 
 | Endpoint family | Behavior |
 |---|---|
 | POST /documents, POST /documents/{id}/finalize | Create restricted upload then queue verified object. Return 202 with IDs on finalization. |
-| GET /jobs/{id}, POST /jobs/{id}/retry | Persist stage, attempts and sanitized reason. Only eligible jobs can retry. |
+| GET /processing/status | Return availability and current processing summaries for workspace document readers. |
+| GET /processing/availability | Report availability without host identifiers. Restrict diagnostics to operators. |
+| GET /jobs/{id}, GET /jobs/{id}/events, POST /jobs/{id}/retry | Persist stage, attempts and sanitized reason. Only eligible jobs can retry. |
 | POST /imports/preview, POST /imports/{id}/commit | Map headers, show row errors, validate permissions and source hash, commit validated batch once. |
 | POST /purchase-orders, /receipts, /budgets/entries | Create buyer-side records. Separate order approval action. No implicit approval on import. |
 | GET /invoices/{id}, PATCH /invoices/{id}/extraction | Show evidence and proposed links. Corrections append revision and invalidate stale results. |
@@ -280,7 +298,7 @@ Estimate **16 weeks at 12–15 focused hours/week** for the portfolio track. Thi
 | 1 · Weeks 2–3 · Isolation | Local Compose, Postgres, Alembic, auth adapter, memberships, restricted DB role, RLS, private storage and audit. Rehearse legacy import. | Atlas and Birch can use identical IDs without seeing each other's data. Restore a test snapshot. |
 | 2 · Weeks 4–5 · Buyer records | Vendors, approved PO revisions, receipts, budgets, CSV mapping and preview, structured policy editor. | Enter PO-101 manually and import equivalent data in the other workspace. Repeated import creates no duplicates. |
 | 3 · Weeks 6–7 · Review slice | Factor local pipeline, extract PO references, correct fields, match lines, compare budget, show evidence and enforce human transitions. | Walk every section 7 example from original invoice to audit trail with AI disabled. This is the first usable product. |
-| 4 · Weeks 8–9 · Durable cloud processing | Separate dependencies, status API, outbox, leases, retries, local dispatcher, Modal adapter and protected recovery sweep. Deploy a limited staging environment when cost controls pass. | Close browser, shut developer laptop down and process a fresh synthetic document. Demonstrate crash recovery. If blocked, mark cloud gate pending. |
+| 4 · Weeks 8–9 · Durable asynchronous processing | Follow blocks 4.1–4.8 for local Docker, PostgreSQL jobs, availability, recovery and demo mode. | Stop the worker, queue a synthetic document, close the browser and explore the demo. Restart and verify exactly one committed result. Cloud processing with the laptop off is deferred. |
 | 5 · Weeks 10–11 · Policies | Versioned policy ingestion, approved rule sources, keyword baseline, embeddings, hybrid retrieval and citations. | Switch tenants on an equivalent fictional case and explain 2% vs 5% with correct page citations. Show retrieval comparison and missing-evidence behavior. |
 | 6 · Week 12 · Investigation | Bounded read-only tools, optional Groq adapter, evidence validation, draft messages, rate limits and templates. | Run once with AI enabled and once with the provider unavailable. Financial outcomes must agree. |
 | 7 · Weeks 13–14 · Reliability | Concurrent approval tests, quota enforcement, tracing, reporting, retention jobs, failure drills, accessibility and onboarding review. | Demonstrate duplicate delivery, revoked access, failed job recovery and measured capacity. No stale or duplicate approval. |
@@ -311,7 +329,7 @@ Use short-lived `feat/<name>` branches, Conventional Commits and focused PRs. Pr
 ### Portfolio release
 
 - [ ] Fictional data and isolated demo accounts only. No unrestricted anonymous document uploads.
-- [ ] Core workflow and evidence remain usable with external AI off. Show live vs seeded mode and test laptop-off execution before claiming it.
+- [ ] Core workflow and evidence remain usable with external AI off. With the worker stopped, demonstrate the read-only demo and queued uploads on an independently running API. Restart the worker and verify one committed result. Laptop-off live processing remains a deferred cloud gate.
 - [ ] Current CI is green, clean clone verified, representative performance and accuracy reports published with limitations.
 - [ ] Confirm terms, licenses and charge controls. The repository MIT license alone does not resolve dependencies. [PyMuPDF documents AGPL and commercial options](https://pymupdf.readthedocs.io/en/latest/about.html). Review applicable obligations and choose a compatible distribution or evaluated alternative before public release.
 

@@ -1,5 +1,51 @@
 # Changelog
 
+## Phase 4 complete · 2 January 2027
+
+Closed blocks 4.1–4.8 after the operator restarted the patched backend and confirmed the workspace was working. LedgerFlow now supports durable PostgreSQL jobs, local Docker processing, live status, saved review evidence, recovery, audited retries and an independent read-only demo. Public hosting remains deferred.
+
+## LedgerFlow workspace connection recovery
+
+Fixed a shared one-connection bottleneck affecting recent files, processing status and worker heartbeats. The API now returns a retryable 503 on pool exhaustion. Recent files retry transient failures, retain previously loaded rows during outages and clear their warning on recovery. Worker status retries promptly after a failed poll. Restart the API once to load the change.
+
+## Phase 4.8 · Local verification
+
+Closed the four Block 4.7 operator checks. Added a [repeatable verification run](docs/PHASE_4_VERIFICATION.md) for Docker interruptions, recovery during API outages, tenant access, quota enforcement, PDF and OCR timings and API memory. Extended the Chrome walkthrough to visit the demo while an accepted invoice remains queued. No deployment or database upgrade is required.
+
+## Phase 4.7 · Read-only demo
+
+Confirmed all four hosted Block 4.6 checks. Added [Explore demo](docs/PHASE_4_DEMO.md) with four precomputed fictional invoice scenarios, evidence comparisons and a local reset. The separate page works without sign-in, API access or a running worker.
+
+## Phase 4.6 · Processing recovery
+
+Confirmed all four hosted Block 4.5 checks. Added [recovery and replay](docs/PHASE_4_RECOVERY.md) for abandoned and temporarily failed jobs. Admins and accountants can retry eligible failures. The audit export records each replay. Upgrade to 0013_recovery and recreate the local worker before using this version.
+
+## Phase 4.5 · Live invoice processing
+
+Added [shared processing status](docs/PHASE_4_REVIEW_INTEGRATION.md) to Private documents and Invoice review. The offline queue survives reloads, updates automatically and blocks new reviews until worker results are available. Removed synchronous extraction and preview generation from the review API. No migration or worker update is needed.
+
+## Phase 4.4 · Worker availability
+
+Added [server-timed heartbeats](docs/PHASE_4_HEARTBEAT.md), migration 0012_heartbeats, a workspace-scoped status endpoint and an availability indicator under Private documents. The dispatcher continues reporting during extraction. A missing API response displays unknown and a stale heartbeat displays offline.
+
+## Phase 4.3 · Local Docker worker
+
+Clarified how to upload the Atlas sample and distinguish upload verification from worker completion.
+
+Added [workspace pairing and local processing](docs/PHASE_4_WORKER.md), migration 0011_worker, restricted worker endpoints, renewable job leases and saved extraction and preview artifacts. The API rejects expired and duplicate submissions. Existing reviews retain their saved revisions. Completed previews remain available while the worker is offline. The operator confirmed the 0010_jobs hosted upgrade and matching queue counts. The operator verified the 0011_worker processing flow in Atlas Demo. All four jobs completed on their first attempt with four saved results.
+
+## Phase 4.2 · Durable processing queue
+
+Added [migration 0010_jobs](docs/PHASE_4_QUEUE.md) and read-only job status and event endpoints. Verified uploads retain their job IDs across upgrades and replays. PostgreSQL records the initial event, pending dispatch and request key atomically with verification. Workspace permissions protect job history and the API cannot directly modify queue state. No worker runs yet.
+
+## Phase 4.1 · API and worker separation
+
+Moved LedgerFlow PDF extraction, OCR and previews into a portable worker package. Added separate dependency lists, a configurable subprocess adapter, private extraction schema validation, failure tests and a [synthetic smoke check](docs/PHASE_4_PROCESSING.md). Updated the [blueprint](docs/LEDGERFLOW_BLUEPRINT.md) for local Docker processing and deferred Modal. Public review responses and database schema remain unchanged.
+
+## Phase 4 · Planning
+
+Recorded the proposed local worker approach in [progress notes](docs/PROGRESS.md). No runtime changes.
+
 ## Phase 3 · Invoice review
 
 The operator confirmed the Supabase upgrade to 0009_reviews and all five hosted checks passed.

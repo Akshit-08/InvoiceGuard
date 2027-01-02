@@ -1,0 +1,127 @@
+{
+  "base_commit": "d71e077",
+  "uncommitted_phase4_changes": true,
+  "environment": "Windows, Ryzen 5 8645HS, Python 3.11.18, Docker Desktop, 2 worker CPUs, 4 GiB limit",
+  "accepted": 18,
+  "attempts": 19,
+  "saved": 18,
+  "pdf_bytes": 2410,
+  "scan_bytes": 75136,
+  "first_status_s": 0.108898,
+  "api_launch_through_status_s": 3.359,
+  "cold_pdf": {
+    "finalize_s": {
+      "p50": 0.619,
+      "p95": 0.619
+    },
+    "launch_to_heartbeat_s": 1.719,
+    "upload_to_saved_s": {
+      "p50": 3.485,
+      "p95": 3.485
+    },
+    "docs_per_min": 17.22,
+    "queue_s": {
+      "p50": 1.69,
+      "p95": 1.69
+    },
+    "application/pdf": {
+      "attempt_s": {
+        "p50": 1.163,
+        "p95": 1.163
+      },
+      "result_bytes": 97300
+    }
+  },
+  "cold_scan": {
+    "finalize_s": {
+      "p50": 0.486,
+      "p95": 0.486
+    },
+    "launch_to_heartbeat_s": 1.531,
+    "upload_to_saved_s": {
+      "p50": 9.531,
+      "p95": 9.531
+    },
+    "docs_per_min": 6.3,
+    "queue_s": {
+      "p50": 1.478,
+      "p95": 1.478
+    },
+    "image/png": {
+      "attempt_s": {
+        "p50": 7.482,
+        "p95": 7.482
+      },
+      "result_bytes": 97301
+    }
+  },
+  "warm_5": {
+    "finalize_s": {
+      "p50": 0.785,
+      "p95": 0.798
+    },
+    "upload_to_saved_s": {
+      "p50": 13.422,
+      "p95": 21.844
+    },
+    "docs_per_min": 13.73,
+    "queue_s": {
+      "p50": 11.431,
+      "p95": 13.475
+    },
+    "image/png": {
+      "attempt_s": {
+        "p50": 7.365,
+        "p95": 7.365
+      },
+      "result_bytes": 97301
+    },
+    "application/pdf": {
+      "attempt_s": {
+        "p50": 1.117,
+        "p95": 1.156
+      },
+      "result_bytes": 97300
+    }
+  },
+  "warm_10": {
+    "finalize_s": {
+      "p50": 0.932,
+      "p95": 1.033
+    },
+    "upload_to_saved_s": {
+      "p50": 15.297,
+      "p95": 45.312
+    },
+    "docs_per_min": 13.24,
+    "queue_s": {
+      "p50": 13.09,
+      "p95": 38.452
+    },
+    "image/png": {
+      "attempt_s": {
+        "p50": 6.05,
+        "p95": 6.288
+      },
+      "result_bytes": 97301
+    },
+    "application/pdf": {
+      "attempt_s": {
+        "p50": 1.007,
+        "p95": 1.132
+      },
+      "result_bytes": 97300
+    }
+  },
+  "status_30_s": {
+    "p50": 0.014,
+    "p95": 0.02
+  },
+  "api_peak_bytes": 124743680,
+  "idle_31s": [
+    "claim 200",
+    "heartbeat 204",
+    "recover 204",
+    "claim 200"
+  ]
+}

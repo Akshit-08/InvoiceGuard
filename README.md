@@ -2,6 +2,22 @@
 
 [LedgerFlow foundation checks, upgrade and outstanding work](docs/FOUNDATION_CHECKS.md)
 
+**LedgerFlow Phase 4 complete.** The local Docker worker processes queued invoices while the laptop and API are running. [Verification results and repeatable Docker rehearsal](docs/PHASE_4_VERIFICATION.md)
+
+[LedgerFlow Phase 4.7 read-only demo](docs/PHASE_4_DEMO.md)
+
+[LedgerFlow Phase 4.6 recovery upgrade and checks](docs/PHASE_4_RECOVERY.md)
+
+[LedgerFlow Phase 4.5 live processing walkthrough](docs/PHASE_4_REVIEW_INTEGRATION.md)
+
+[LedgerFlow Phase 4.4 heartbeat upgrade and checks](docs/PHASE_4_HEARTBEAT.md)
+
+[LedgerFlow Phase 4.3 local Docker worker and Supabase upgrade](docs/PHASE_4_WORKER.md)
+
+[LedgerFlow Phase 4.2 queue upgrade and verification](docs/PHASE_4_QUEUE.md)
+
+[LedgerFlow Phase 4.1 API and worker setup](docs/PHASE_4_PROCESSING.md)
+
 [LedgerFlow Phase 3 invoice review and setup](docs/PHASE_3_REVIEW.md)
 
 [LedgerFlow structured policy editor and setup](docs/LF-008_POLICIES.md)
